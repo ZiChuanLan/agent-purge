@@ -166,4 +166,141 @@ rmSync(join(home, 'state.json'));
 const independent = bodies.anthropic(); await onRequest(independent, inlined());
 check('standalone explicit inline persona remains supported', systemOf.anthropic(independent), 'Say only OK.');
 
+// 按模型自动路由人设（modelPersonas / modelPersonasAgents / __off__）
+writeFileSync(join(home, "personas", "alpha.md"), "---\nname: Alpha\n---\nPERSONA_ALPHA");
+writeFileSync(join(home, "personas", "beta.md"), "---\nname: Beta\n---\nPERSONA_BETA");
+writeFileSync(join(home, "state.json"), JSON.stringify({
+	v: 1,
+	persona: "canary",
+	default: { harness: "codex", mode: "strict" },
+	overrides: { claude: { persona: "alpha", mode: "strict" } },
+}));
+
+const modelRules = [
+	{ match: "[invalid(", persona: "beta" }, // 非法正则应被安全忽略
+	{ match: "claude", persona: "beta" },
+	{ match: "gpt-4o", persona: "__off__" },
+	{ match: "deepseek", persona: "alpha" },
+];
+
+// 1) 多模型正则路由、大小写不敏感，且覆盖 state.json 与 overrides
+const rClaude = { ...bodies.anthropic(), model: "Claude-3-5-Sonnet" };
+await onRequest(rClaude, ctx("anthropic", { mode: "strict", modelPersonas: modelRules }, "claude"));
+check("modelPersonas 路由并覆盖 state.overrides", systemOf.anthropic(rClaude), "PERSONA_BETA");
+
+// 2) ctx.model 回退 + 交替请求不同磁盘人设的缓存隔离
+const rDeepseek = bodies.chat();
+await onRequest(rDeepseek, { protocol: "chat", agent: "codex", model: "deepseek-chat", options: { mode: "strict", modelPersonas: modelRules }, report: () => {} });
+check("modelPersonas 支持 ctx.model 且多文件缓存不串台", systemOf.chat(rDeepseek), "PERSONA_ALPHA");
+
+// 3) __off__ 单模型跳过，并能恢复先前被改写过的请求体
+const rOff = { ...bodies.anthropic(), model: "gpt-4o-mini" };
+const offReports = [];
+assert.equal(await onRequest(rOff, { protocol: "anthropic", agent: "claude", options: { mode: "strict", modelPersonas: modelRules }, report: (s, l) => offReports.push([s, l]) }), undefined);
+check("__off__ 跳过未改写请求并上报 skipped", JSON.stringify(offReports), JSON.stringify([["skipped", 0]]));
+check("__off__ 保持原请求体不变", rOff.system, HOST);
+
+const rPreRewritten = { ...bodies.anthropic(), model: "claude-3-5-sonnet" };
+await onRequest(rPreRewritten, ctx("anthropic", { mode: "strict", modelPersonas: [{ match: "claude", persona: "beta" }] }, "claude"));
+const rTurnedOff = structuredClone(rPreRewritten);
+await onRequest(rTurnedOff, ctx("anthropic", { mode: "strict", modelPersonas: [{ match: "claude", persona: "__off__" }] }, "claude"));
+check("__off__ 能恢复此前被本 hook 改写过的请求", rTurnedOff.system, HOST);
+
+// 4) options.persona 显式覆盖优先于 modelPersonas（含 __off__）
+const rExplicit = { ...bodies.anthropic(), model: "gpt-4o" };
+await onRequest(rExplicit, ctx("anthropic", { mode: "strict", persona: "canary", modelPersonas: modelRules }, "claude"));
+check("options.persona 覆盖 modelPersonas __off__", systemOf.anthropic(rExplicit), PERSONA);
+
+// 5) modelPersonasAgents 限定仅对指定 agent 生效
+const rScopedOut = { ...bodies.anthropic(), model: "claude-3-5-sonnet" };
+await onRequest(rScopedOut, ctx("anthropic", { mode: "strict", modelPersonas: [{ match: "claude", persona: "beta" }], modelPersonasAgents: ["codex"] }, "claude"));
+check("modelPersonasAgents 之外的 agent 回退 state.overrides", systemOf.anthropic(rScopedOut), "PERSONA_ALPHA");
+
+// 6) 非字符串 body.model 不应遮蔽 ctx.model，空 match 规则应被安全忽略
+const rObjModel = bodies.anthropic();
+rObjModel.model = { id: "gpt-4o" };
+await onRequest(rObjModel, {
+	protocol: "anthropic",
+	agent: "claude",
+	model: "claude-3-5-sonnet",
+	options: { mode: "strict", modelPersonas: [{ match: "   ", persona: "__off__" }, { match: "claude", persona: "beta" }] },
+	report: () => {},
+});
+check("非字符串 body.model 回退到 ctx.model 且空 match 被忽略", systemOf.anthropic(rObjModel), "PERSONA_BETA");
+
+// 7) 多文件 LRU 缓存：超过 32 个文件后仍可正常读取最新内容
+for (let i = 0; i < 34; i++) {
+	const pid = `lru-${i}`;
+	writeFileSync(join(home, "personas", `${pid}.md`), `PERSONA_${i}`);
+	const req = { ...bodies.anthropic(), model: `model-${i}` };
+	await onRequest(req, ctx("anthropic", { mode: "strict", modelPersonas: [{ match: `^model-${i}$`, persona: pid }] }, "claude"));
+	check(`LRU 第 ${i} 个文件`, systemOf.anthropic(req), `PERSONA_${i}`);
+}
+
+// 8) 单条规则独立 mode（append/strict/off）与优先级
+const rRuleMode = { ...bodies.anthropic(), model: "claude-3-5-sonnet" };
+await onRequest(rRuleMode, ctx("anthropic", { mode: "strict", modelPersonas: [{ match: "claude", persona: "beta", mode: "append" }] }, "claude"));
+check("规则独立 mode=append 覆盖非 off 全局 mode=strict", systemOf.anthropic(rRuleMode), `PERSONA_BETA\n\n${HOST}`);
+
+const rGlobalOff = { ...bodies.anthropic(), model: "claude-3-5-sonnet" };
+assert.equal(await onRequest(rGlobalOff, ctx("anthropic", { mode: "off", modelPersonas: [{ match: "claude", persona: "beta", mode: "append" }] }, "claude")), undefined);
+check("全局 mode=off 优先于规则独立 mode", rGlobalOff.system, HOST);
+
+const rRuleOff = { ...bodies.anthropic(), model: "claude-3-5-sonnet" };
+assert.equal(await onRequest(rRuleOff, ctx("anthropic", { mode: "strict", modelPersonas: [{ match: "claude", persona: "beta", mode: "off" }] }, "claude")), undefined);
+check("规则 mode=off 跳过注入", rRuleOff.system, HOST);
+
+// 9) Anthropic Prompt Cache 断点保留与 < 4 预算限制
+const longId = "long-cc";
+const longText = "X".repeat(2100);
+writeFileSync(join(home, "personas", `${longId}.md`), longText);
+
+const ccStrict = {
+	system: [{ type: "text", text: HOST, cache_control: { type: "ephemeral", ttl: "1h" } }],
+	messages: [{ role: "user", content: "hi" }],
+};
+await onRequest(ccStrict, ctx("anthropic", { mode: "strict", persona: longId }, "claude"));
+check("strict 保留原 cache_control 与 ttl", JSON.stringify(ccStrict.system[0].cache_control), JSON.stringify({ type: "ephemeral", ttl: "1h" }));
+
+const ccAppend = {
+	system: [{ type: "text", text: HOST, cache_control: { type: "ephemeral" } }],
+	messages: [{ role: "user", content: "hi" }],
+};
+await onRequest(ccAppend, ctx("anthropic", { mode: "append", persona: longId }, "claude"));
+check("append 在总断点 < 4 时为人设块补充 cache_control", JSON.stringify(ccAppend.system[0].cache_control), JSON.stringify({ type: "ephemeral" }));
+
+const ccFull = {
+	system: [{ type: "text", text: HOST, cache_control: { type: "ephemeral" } }],
+	tools: [{ name: "t1", cache_control: { type: "ephemeral" } }, { name: "t2", cache_control: { type: "ephemeral" } }],
+	messages: [{ role: "user", content: [{ type: "text", text: "hi", cache_control: { type: "ephemeral" } }] }],
+};
+await onRequest(ccFull, ctx("anthropic", { mode: "append", persona: longId }, "claude"));
+check("总断点已达 4 个时不追加第 5 个 cache_control", ccFull.system[0].cache_control, undefined);
+
+const ccNone = bodies.anthropic();
+await onRequest(ccNone, ctx("anthropic", { mode: "append", persona: longId }, "claude"));
+check("原请求无 cache_control 时不主动添加", ccNone.system[0].cache_control, undefined);
+
+const ccTopAndNested = {
+	cache_control: { type: "ephemeral" },
+	system: [{ type: "text", text: HOST, cache_control: { type: "ephemeral" } }],
+	messages: [{
+		role: "user",
+		content: [{
+			type: "tool_result",
+			content: [{ type: "text", text: "ok", cache_control: { type: "ephemeral" } }],
+		}],
+	}],
+	tools: [{ name: "t1", cache_control: { type: "ephemeral" } }],
+};
+await onRequest(ccTopAndNested, ctx("anthropic", { mode: "append", persona: longId }, "claude"));
+check("计入顶层与嵌套 tool_result 断点后达 4 个时不追加", ccTopAndNested.system[0].cache_control, undefined);
+
+// 10) restoreOwn 按 ctx.model 隔离，避免跨模型误恢复
+const reqModelA = bodies.anthropic();
+await onRequest(reqModelA, { protocol: "anthropic", agent: "claude", model: "model-a", options: { mode: "strict", modelPersonas: [{ match: "model-a", persona: "beta" }] }, report: () => {} });
+const crossModel = structuredClone(reqModelA);
+await onRequest(crossModel, { protocol: "anthropic", agent: "claude", model: "model-b", options: { mode: "strict", modelPersonas: [{ match: "model-b", persona: "__off__" }] }, report: () => {} });
+check("不同 ctx.model 不触发跨模型 restoreOwn", systemOf.anthropic(crossModel), "PERSONA_BETA");
+
 console.log(`ok — ${n} 项断言通过`);

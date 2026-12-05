@@ -59,12 +59,31 @@ const ids = [
 	"agents-list",
 	"custom-agent",
 	"add-agent-btn",
+	"clear-persona-btn",
+	"model-routing",
+	"model-rules-count",
+	"model-override-warn",
+	"resume-model-routing",
+	"model-agents-list",
+	"model-rules-list",
+	"test-model-input",
+	"test-model-result",
+	"new-model-match",
+	"new-model-persona",
+	"new-model-mode",
+	"add-model-rule",
+	"model-err",
+	"cat-tabs",
 ];
 const nodes = Object.fromEntries(ids.map((id) => [id, new Node()]));
 // index.html 上 #status / #import-err 带 hidden，app.js 必须自己解开它
 nodes.status.hidden = true;
 nodes["import-err"].hidden = true;
 nodes["agents-panel"].hidden = true;
+nodes["clear-persona-btn"].hidden = true;
+nodes["model-override-warn"].hidden = true;
+nodes["model-err"].hidden = true;
+nodes["cat-tabs"].hidden = true;
 const document = { getElementById: (id) => nodes[id], createElement: (tag) => new Node(tag) };
 class Option {
 	constructor(text, value) {
@@ -259,7 +278,133 @@ await tick();
 const scopeAllCall = calls.at(-1);
 ok(scopeAllCall.agents.length === 0 && scopeAllCall.disabledAgents.length === 0, "全部生效时清空过滤列表");
 ok(nodes["agents-panel"].hidden === true, "全部生效时隐藏 agent 面板");
-// 9) 读不到 options 时不开放交互（否则这期间的点击会用空 base 把 agents 写没）
+
+// 9) 按模型指定人设：恢复跟随按钮、添加/校验/调序/删除规则、modelPersonasAgents 勾选
+btn("极简").onclick();
+await tick();
+ok(nodes["clear-persona-btn"].hidden === false && nodes["model-override-warn"].hidden === true, "无规则时仅显示顶部恢复跟随按钮，不显示分流覆盖横幅");
+ok(nodes["new-model-persona"].children[0]?.value === "__off__", "人设下拉首项为 __off__");
+
+const beforeInvalidModel = calls.length;
+nodes["new-model-match"].value = "[bad(";
+nodes["add-model-rule"].onclick();
+ok(nodes["model-err"].hidden === false && calls.length === beforeInvalidModel, "非法正则被拦截且不调用 options.set");
+
+nodes["new-model-match"].value = "claude";
+nodes["new-model-persona"].value = "terse";
+nodes["new-model-mode"].value = "append";
+nodes["new-model-match"].onkeydown({ key: "Enter", preventDefault() {} });
+await tick();
+nodes["new-model-match"].value = "gpt-4o";
+nodes["new-model-persona"].value = "__off__";
+nodes["new-model-mode"].value = "";
+nodes["add-model-rule"].onclick();
+await tick();
+const addedRulesCall = calls.at(-1);
+ok(addedRulesCall.modelPersonas.length === 2 && addedRulesCall.modelPersonas[0].mode === "append" && addedRulesCall.modelPersonas[1].persona === "__off__", "支持回车与点击添加模型规则（含独立 mode 与 __off__）");
+ok(nodes["model-rules-count"].textContent === "2 条规则", "规则计数正确更新");
+ok(nodes["model-override-warn"].hidden === false, "有规则且手动选中人设时显示分流覆盖横幅");
+
+// 试测模型名实时高亮，且不重建规则 DOM
+const ruleRow0Ref = nodes["model-rules-list"].children[0];
+nodes["test-model-input"].value = "claude-sonnet-4";
+nodes["test-model-input"].oninput();
+ok(nodes["model-rules-list"].children[0] === ruleRow0Ref, "试测模型名时不重建规则 DOM");
+ok(nodes["model-rules-list"].children[0].className.includes("matched"), "试测模型名高亮命中规则行");
+ok(nodes["test-model-result"].textContent.includes("命中第 1 条") && nodes["test-model-result"].textContent.includes("覆盖"), "试测结果显示命中条数与全局覆盖提示");
+
+nodes["test-model-input"].value = "unknown-model";
+nodes["test-model-input"].oninput();
+ok(!nodes["model-rules-list"].children[0].className.includes("matched") && nodes["test-model-result"].textContent.includes("未命中"), "未命中时清除高亮并提示兜底");
+
+// 搜索 #q 时不应重建模型规则列表 DOM
+nodes.q.value = "极简";
+nodes.q.oninput();
+ok(nodes["model-rules-list"].children[0] === ruleRow0Ref, "搜索人设列表时不重建模型规则 DOM");
+nodes.q.value = "";
+nodes.q.oninput();
+
+// 分类筛选：无分类时不显示，导入人设后按「全部 / 已导入」动态显示并可过滤
+ok(nodes["cat-tabs"].hidden === true, "无分类且无导入人设时隐藏分类栏");
+nodes.body.value = "---\nname: 分类人设\ncategory: 写作\n---\nHello";
+nodes.pid.value = "cat-demo";
+nodes["import-save"].onclick();
+await tick();
+ok(nodes["cat-tabs"].hidden === false && nodes["cat-tabs"].children.length >= 2, "有分类人设时动态显示分类筛选栏");
+const catTab = nodes["cat-tabs"].children.find((b) => b.textContent.includes("写作"));
+ok(catTab !== undefined, "分类栏自动提取 frontmatter category");
+const ruleRow0AfterImport = nodes["model-rules-list"].children[0];
+catTab.onclick();
+ok(nodes.list.children.length === 1 && textOf(nodes.list.children[0]).includes("分类人设"), "点击分类可过滤人设列表");
+ok(nodes["model-rules-list"].children[0] === ruleRow0AfterImport, "切换分类时不重建模型规则 DOM");
+nodes["cat-tabs"].children[0].onclick(); // 切回全部
+
+// 行内修改单规则模式：append -> strict -> 跟随全局（删除 mode 字段）
+const row0ModeSel = nodes["model-rules-list"].children[0].children[2];
+row0ModeSel.value = "strict";
+row0ModeSel.onchange();
+await tick();
+ok(calls.at(-1).modelPersonas[0].mode === "strict", "行内可修改单规则模式");
+row0ModeSel.value = "";
+row0ModeSel.onchange();
+await tick();
+ok(!("mode" in calls.at(-1).modelPersonas[0]), "切回跟随全局时移除规则 mode 字段");
+
+// 清理刚才导入的测试人设，恢复后续断言基线
+nodes["del-all"].onclick();
+await tick();
+
+// 编辑规则正则：非法拦截并回滚，合法则保存
+const row0Match = nodes["model-rules-list"].children[0].children[0];
+row0Match.value = "[invalid";
+row0Match.onchange();
+ok(nodes["model-err"].hidden === false && row0Match.value === "claude", "行内修改非法正则时报错并回滚");
+
+// ↓ 下移第一条规则，再 ↑ 上移回来，然后删除第一条规则
+const row0DownBtn = nodes["model-rules-list"].children[0].children[3].children[1];
+row0DownBtn.onclick();
+await tick();
+ok(calls.at(-1).modelPersonas[0].match === "gpt-4o", "↓ 按钮可下移规则优先级");
+
+const row1UpBtn = nodes["model-rules-list"].children[1].children[3].children[0];
+row1UpBtn.onclick();
+await tick();
+ok(calls.at(-1).modelPersonas[0].match === "claude", "↑ 按钮可上移规则优先级");
+
+const row0Del = nodes["model-rules-list"].children[0].children[3].children[2]; // 删除 button
+row0Del.onclick();
+await tick();
+ok(calls.at(-1).modelPersonas.length === 1 && calls.at(-1).modelPersonas[0].match === "gpt-4o", "删除按钮移除对应规则");
+
+// 保存失败时 modelPersonas 必须回滚到上一次已确认快照
+failNext = true;
+nodes["new-model-match"].value = "deepseek";
+nodes["new-model-persona"].value = "neutral";
+nodes["add-model-rule"].onclick();
+await tick();
+ok(nodes["model-rules-list"].children.length === 1 && nodes["model-rules-count"].textContent === "1 条规则", "保存失败时模型规则回滚到已确认快照");
+
+// 勾选 modelPersonasAgents
+const modelClaudeChip = nodes["model-agents-list"].children.find((c) => c.dataset?.agent === "claude");
+const modelClaudeCb = modelClaudeChip.children.find((k) => k.type === "checkbox");
+modelClaudeCb.checked = true;
+modelClaudeCb.onchange();
+await tick();
+ok(JSON.stringify(calls.at(-1).modelPersonasAgents) === '["claude"]', "勾选 modelPersonasAgents 写入 options");
+
+// 点击分流面板恢复跟随按钮
+nodes["resume-model-routing"].onclick();
+await tick();
+ok(calls.at(-1).persona === "", "点击恢复跟随将 persona 置空");
+ok(nodes["clear-persona-btn"].hidden === true && nodes["model-override-warn"].hidden === true, "恢复跟随后隐藏覆盖提示");
+
+// 校验 app.js 中引用的所有静态 ID 在 index.html 中均存在
+const htmlSrc = readFileSync(new URL("../../magpie-plugin/page/index.html", import.meta.url), "utf8");
+for (const m of appSrc.matchAll(/\$\("([^"]+)"\)/g)) {
+	ok(htmlSrc.includes(`id="${m[1]}"`), `index.html 包含 #${m[1]}`);
+}
+
+// 10) 读不到 options 时不开放交互（否则这期间的点击会用空 base 把 agents 写没）
 const nodes2 = Object.fromEntries(ids.map((id) => [id, new Node()]));
 nodes2.status.hidden = true;
 runInNewContext(appSrc, {

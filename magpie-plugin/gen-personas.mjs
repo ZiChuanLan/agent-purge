@@ -24,9 +24,14 @@ const list = readdirSync(dir)
 	.filter((f) => f.endsWith(".md") && f !== "active.md") // active.md 是 agent-purge 自己同步的副本，不是可选人设
 	.map((f) => {
 		const fm = readFileSync(join(dir, f), "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
-		return { id: field(fm, "id") || f.replace(/\.md$/, ""), name: field(fm, "name"), description: field(fm, "description") };
+		const entry = { id: field(fm, "id") || f.replace(/\.md$/, ""), name: field(fm, "name"), description: field(fm, "description") };
+		const category = field(fm, "category");
+		if (category) entry.category = category;
+		const orderRaw = Number.parseInt(field(fm, "order"), 10);
+		if (Number.isFinite(orderRaw)) entry.order = orderRaw;
+		return entry;
 	})
-	.sort((a, b) => a.id.localeCompare(b.id));
+	.sort((a, b) => ((a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER)) || a.id.localeCompare(b.id));
 
 writeFileSync(new URL("./page/personas.js", import.meta.url), `window.PERSONAS = ${JSON.stringify(list, null, "\t")};\n`);
 console.log(`personas.js ← ${list.length} 个：${list.map((p) => p.id).join(", ")}`);

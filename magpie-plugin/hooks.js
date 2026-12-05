@@ -18,6 +18,8 @@
 //   agents   只对这些 magpie agent 生效，如 ["claude","codex"]；不给 = 全部
 //   disabledAgents 排除这些 magpie agent，如 ["claude"]；优先级高于 agents
 //   inlinePersonas  页面导入的人设 [{id,name,text}]；和 personas/<id>.md 同名时以它为准
+//   modelPersonas   按模型正则自动路由人设 [{match,persona,mode?}]；persona 为 "__off__" 时跳过注入，mode 可覆盖单条规则模式
+//   modelPersonasAgents 仅对这些 magpie agent 启用 modelPersonas；不给或空 = 对所有已启用 agent 生效
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve as abs } from "node:path";
@@ -34,8 +36,36 @@ function dataHome() {
 /** frontmatter 绝不能进 prompt（agent-purge 落盘时也是这么剥的） */
 const stripFront = (raw) => String(raw).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
 
-// 每个请求只有 1 秒预算，所以只在 state.json / 人设文件的 mtime 变了才读盘。
-let cache = { key: "", value: { mode: "off", text: "" } };
+// 每个请求只有 1 秒预算，所以只在 state.json / 人设文件的 mtime 变了才读盘；按文件路径缓存最多 32 份。
+const cache = new Map();
+
+function resolveModelRule(opt, agent, modelName) {
+	if (Array.isArray(opt.modelPersonasAgents) && opt.modelPersonasAgents.length > 0 && !opt.modelPersonasAgents.includes(agent)) {
+		return null;
+	}
+	if (!modelName || !Array.isArray(opt.modelPersonas)) return null;
+	for (const rule of opt.modelPersonas) {
+		if (!rule || typeof rule.match !== "string" || !rule.match.trim() || typeof rule.persona !== "string" || !rule.persona.trim()) continue;
+		try {
+			if (new RegExp(rule.match, "i").test(modelName)) {
+				return {
+					persona: rule.persona.trim(),
+					mode: MODES.includes(rule.mode) ? rule.mode : null,
+				};
+			}
+		} catch {
+			/* ignore invalid regex rule */
+		}
+	}
+	return null;
+}
+
+const pickModel = (body, ctx) => {
+	for (const candidate of [body?.model, ctx?.model]) {
+		if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+	}
+	return "";
+};
 
 const validId = id => typeof id === 'string' && id.length <= 64 && /^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(id) && !id.includes('..');
 function current(personaId, inline = [], agent) {
@@ -79,9 +109,18 @@ function current(personaId, inline = [], agent) {
 		return { mode, text: "" };
 	}
 
-	const key = `${sst?.mtimeMs}:${sst?.size}|${file}:${pst.mtimeMs}:${pst.size}`;
-	if (key !== cache.key) cache = { key, value: { text: stripFront(readFileSync(file, "utf8")) } };
-	return { mode, text: cache.value.text };
+	const key = `${pst.dev}:${pst.ino}:${pst.ctimeMs}:${pst.mtimeMs}:${pst.size}`;
+	const hitCache = cache.get(file);
+	if (hitCache && hitCache.key === key) {
+		cache.delete(file);
+		cache.set(file, hitCache);
+		return { mode, text: hitCache.text };
+	}
+	const text = stripFront(readFileSync(file, "utf8"));
+	cache.delete(file);
+	cache.set(file, { key, text });
+	if (cache.size > 32) cache.delete(cache.keys().next().value);
+	return { mode, text };
 }
 
 // replace 的近似剔除：只删「一行里同时有自称 + 点名模型/厂商」的行。
@@ -101,6 +140,29 @@ const textOf = (content) => {
 	return "";
 };
 
+function countCacheControls(body) {
+	let count = body?.cache_control ? 1 : 0;
+	if (Array.isArray(body?.system)) {
+		for (const b of body.system) if (b?.cache_control) count++;
+	}
+	if (Array.isArray(body?.tools)) {
+		for (const t of body.tools) if (t?.cache_control) count++;
+	}
+	if (Array.isArray(body?.messages)) {
+		for (const m of body.messages) {
+			if (Array.isArray(m?.content)) {
+				for (const p of m.content) {
+					if (p?.cache_control) count++;
+					if (Array.isArray(p?.content)) {
+						for (const sub of p.content) if (sub?.cache_control) count++;
+					}
+				}
+			}
+		}
+	}
+	return count;
+}
+
 // 四种 agent API 的 system 落点。块结构（含 cache_control）尽量原地保留：
 // 拍平成字符串会让客户端自己的缓存断点失效，每一轮都重新计费。
 function anthropicSystem(body, persona, mode) {
@@ -113,12 +175,19 @@ function anthropicSystem(body, persona, mode) {
 			: Array.isArray(cur)
 				? cur.filter((b) => b && typeof b === "object").map((b) => ({ ...b }))
 				: [];
+	const firstCc = blocks.find((b) => b?.cache_control && typeof b.cache_control === "object")?.cache_control;
 	if (mode === "strict") {
-		body.system = [{ type: "text", text: persona }];
+		const block = { type: "text", text: persona };
+		if (firstCc) block.cache_control = { ...firstCc };
+		body.system = [block];
 		return;
 	}
 	if (mode === "replace") for (const b of blocks) if (typeof b.text === "string") b.text = stripIdentity(b.text);
-	body.system = [{ type: "text", text: persona }, ...blocks];
+	const head = { type: "text", text: persona };
+	if (firstCc && persona.length >= 2048 && countCacheControls(body) < 4) {
+		head.cache_control = { ...firstCc };
+	}
+	body.system = [head, ...blocks];
 }
 
 function chatSystem(body, persona, mode) {
@@ -189,12 +258,20 @@ function remember(before, body, scope) {
 export async function onRequest(body, ctx) {
 	try {
 		if (!body || typeof body !== "object" || Array.isArray(body)) return;
-		const scope = `${ctx?.protocol ?? ''}:${ctx?.agent ?? ''}:`;
+		const ctxModel = typeof ctx?.model === "string" ? ctx.model.trim() : "";
+		const scope = `${ctx?.protocol ?? ""}:${ctx?.agent ?? ""}:${ctxModel}:`;
 		const restored = restoreOwn(body, scope);
 		const opt = ctx?.options && typeof ctx.options === "object" ? ctx.options : {};
 		const inline = Array.isArray(opt.inlinePersonas) ? opt.inlinePersonas : [];
-		const cfg = current(typeof opt.persona === "string" ? opt.persona : null, inline, ctx?.agent);
-		const mode = MODES.includes(opt.mode) ? opt.mode : cfg.mode;
+		const explicitPersona = typeof opt.persona === "string" && opt.persona.length > 0 ? opt.persona : null;
+		const modelName = explicitPersona ? "" : pickModel(body, ctx);
+		const modelRule = explicitPersona ? null : resolveModelRule(opt, ctx?.agent, modelName);
+		if (opt.mode === "off" || modelRule?.persona === "__off__" || modelRule?.mode === "off") {
+			ctx?.report?.("skipped", 0);
+			return restored ? body : undefined;
+		}
+		const cfg = current(explicitPersona ?? modelRule?.persona, inline, ctx?.agent);
+		const mode = opt.mode === "off" ? "off" : (modelRule?.mode || (MODES.includes(opt.mode) ? opt.mode : cfg.mode));
 		if (cfg.blocked || mode === "off" || !cfg.text) {
 			ctx?.report?.("skipped", 0);
 			return restored ? body : undefined;
@@ -212,7 +289,7 @@ export async function onRequest(body, ctx) {
 		const rewrite = REWRITE[ctx?.protocol];
 		if (!rewrite) {
 			ctx?.report?.("unavailable", 0);
-			return;
+			return restored ? body : undefined;
 		}
 		const before = JSON.stringify(body);
 		rewrite(body, cfg.text, mode);

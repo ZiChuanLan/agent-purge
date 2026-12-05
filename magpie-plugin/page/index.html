@@ -17,6 +17,7 @@
 		<strong id="now-persona">—</strong>
 		<span class="sep">/</span>
 		<span id="now-mode">—</span>
+		<button id="clear-persona-btn" type="button" class="link-btn" hidden>恢复跟随 / 按模型分流</button>
 	</div>
 	<label class="field">
 		<span>模式</span>
@@ -39,6 +40,35 @@
 	</div>
 	<p id="status" class="status" role="status" aria-live="polite" hidden></p>
 </section>
+
+<details class="import model-routing" id="model-routing">
+	<summary>按模型指定人设 <span id="model-rules-count" class="label"></span></summary>
+	<div class="import-body model-body">
+		<p id="model-override-warn" class="status warn-banner" hidden>
+			<span>当前手动选中了全局人设卡片，按模型分流暂时被覆盖。</span>
+			<button id="resume-model-routing" type="button">恢复按模型自动分流</button>
+		</p>
+		<p class="hint">
+			按顺序用正则（忽略大小写）匹配请求模型；选「不注入（关闭此模型）」可跳过该模型。不勾选「生效软件」时对所有已启用 Agent 生效。
+		</p>
+		<div class="field scope-field">
+			<span>生效软件</span>
+			<div id="model-agents-list" class="agents-list"></div>
+		</div>
+		<div class="model-test-row">
+			<input id="test-model-input" placeholder="试测模型名（如 claude-sonnet-4、deepseek-chat、gpt-4o）" aria-label="试测模型名" autocomplete="off" spellcheck="false">
+			<span id="test-model-result" class="test-result" aria-live="polite">输入模型名可实时高亮命中的规则</span>
+		</div>
+		<div id="model-rules-list" class="model-rules-list"></div>
+		<div class="model-add-row">
+			<input id="new-model-match" placeholder="模型关键词（如 claude、deepseek）" aria-label="新增模型关键词正则" autocomplete="off" spellcheck="false">
+			<select id="new-model-persona" aria-label="选择人设"></select>
+			<select id="new-model-mode" aria-label="新增规则注入模式"></select>
+			<button id="add-model-rule" type="button" class="primary">添加</button>
+		</div>
+		<p id="model-err" class="status" role="alert" hidden></p>
+	</div>
+</details>
 
 <details class="import">
 	<summary>导入人设 md</summary>
@@ -63,6 +93,7 @@
 </details>
 
 <h2 id="count">全部人设</h2>
+<div id="cat-tabs" class="cat-tabs" role="tablist" aria-label="按分类筛选人设" hidden></div>
 <input id="q" type="search" placeholder="搜索名字、id 或说明" aria-label="搜索人设" autocomplete="off">
 <div id="list" class="list" role="group" aria-label="人设列表"></div>
 
