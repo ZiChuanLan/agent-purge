@@ -447,7 +447,16 @@ select:focus-visible,
 #import-save:focus-visible,
 #import-reset:focus-visible,
 #del-all:focus-visible,
-.import > summary:focus-visible {
+.import > summary:focus-visible,
+.agent-chip input:focus-visible,
+.link-btn:focus-visible,
+.warn-banner button:focus-visible,
+.model-rule-row input:focus-visible,
+.model-add-row input:focus-visible,
+.model-test-row input:focus-visible,
+.cat-pill:focus-visible,
+.model-rule-actions button:focus-visible,
+.model-add-row button:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
@@ -473,6 +482,191 @@ select:focus-visible,
 	}
 
 	.list {
+		grid-template-columns: 1fr;
+	}
+}
+
+.link-btn {
+	margin-left: auto;
+	padding: 3px 9px;
+	font: inherit;
+	font-size: 12px;
+	color: var(--accent);
+	background: transparent;
+	border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+	border-radius: 7px;
+	cursor: pointer;
+}
+
+.link-btn:hover {
+	background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.warn-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid color-mix(in srgb, #e5a93b 55%, var(--line));
+	border-radius: 8px;
+	background: color-mix(in srgb, #e5a93b 10%, transparent);
+	color: var(--fg);
+}
+
+.warn-banner[hidden] {
+	display: none;
+}
+
+.warn-banner button {
+	padding: 4px 10px;
+	font: inherit;
+	font-size: 12px;
+	color: inherit;
+	background: transparent;
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	cursor: pointer;
+}
+
+.warn-banner button:hover {
+	border-color: var(--accent);
+}
+
+.model-rules-list {
+	display: grid;
+	gap: 6px;
+}
+
+.model-rule-row {
+	display: grid;
+	grid-template-columns: minmax(130px, 1fr) minmax(150px, 1.3fr) 96px auto;
+	gap: 8px;
+	align-items: center;
+}
+
+.model-rule-row.matched {
+	padding: 4px;
+	margin: -4px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.model-test-row {
+	display: grid;
+	grid-template-columns: minmax(180px, 1fr) auto;
+	gap: 10px;
+	align-items: center;
+}
+
+.model-test-row input {
+	padding: 6px 9px;
+	font: inherit;
+	font-size: 12.5px;
+	color: inherit;
+	background: transparent;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.test-result {
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.model-rule-row input,
+.model-add-row input {
+	padding: 7px 9px;
+	font: inherit;
+	font-size: 12.5px;
+	color: inherit;
+	background: transparent;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.model-rule-row select,
+.model-add-row select {
+	padding: 7px 9px;
+	font-size: 12.5px;
+	border-radius: 8px;
+}
+
+.model-rule-actions {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.model-rule-actions button,
+.model-add-row button {
+	padding: 6px 9px;
+	font: inherit;
+	font-size: 12px;
+	color: inherit;
+	background: transparent;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.model-rule-actions button:hover:not(:disabled),
+.model-add-row button:hover {
+	border-color: var(--accent);
+}
+
+.model-rule-actions button:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.model-add-row {
+	display: grid;
+	grid-template-columns: minmax(130px, 1fr) minmax(150px, 1.3fr) 96px auto;
+	gap: 8px;
+	align-items: center;
+	padding-top: 6px;
+	border-top: 1px dashed var(--line);
+}
+
+.cat-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0 0 10px;
+}
+
+.cat-tabs[hidden] {
+	display: none;
+}
+
+.cat-pill {
+	padding: 4px 10px;
+	font: inherit;
+	font-size: 12px;
+	color: var(--muted);
+	background: transparent;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	cursor: pointer;
+}
+
+.cat-pill:hover {
+	border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+	color: var(--fg);
+}
+
+.cat-pill.on {
+	border-color: var(--accent);
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	color: var(--fg);
+}
+
+@media (max-width: 520px) {
+	.model-rule-row,
+	.model-add-row,
+	.model-test-row {
 		grid-template-columns: 1fr;
 	}
 }

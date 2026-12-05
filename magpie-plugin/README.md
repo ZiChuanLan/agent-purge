@@ -32,8 +32,23 @@ magpie plugin options magpie-plugin '{"mode":"append"}'
 | `persona` | 人设标识 |
 | `agents` | 限定生效的执行器（白名单），例如 `["claude","codex"]` |
 | `disabledAgents` | 排除的执行器（跳过放行），例如 `["claude"]` |
+| `modelPersonas` | 按模型正则自动路由人设 `[{"match":"claude","persona":"terse","mode":"append"},{"match":"gpt-4o","persona":"__off__"}]` |
+| `modelPersonasAgents` | 仅对列表内 Agent 启用 `modelPersonas`，为空或省略时对所有已启用 Agent 生效 |
 
-插件管理页提供可视化生效范围配置（全部生效 / 仅勾选生效 / 排除勾选），预置常用 Agent 并支持自定义添加，无需手动在 CLI 下修改 JSON 选项。
+人设优先级：`options.persona`（显式手动指定） > `modelPersonas`（按顺序大小写不敏感正则匹配 `body.model || ctx.model`，首条命中生效，`"__off__"` 表示该模型跳过注入并尽量恢复已改写请求） > `state.json`（含分家 `overrides`）。单条规则可附带 `mode`（`replace` / `append` / `strict` / `off`）覆盖非 `off` 全局模式；总暂停、`off` 与 `agents`/`disabledAgents` 过滤始终优先；未配置 `modelPersonas` 时行为与原版完全一致。
+
+```json
+{
+  "mode": "replace",
+  "modelPersonas": [
+    { "match": "claude", "persona": "terse", "mode": "append" },
+    { "match": "gpt-4o", "persona": "__off__" }
+  ],
+  "modelPersonasAgents": ["claude", "codex"]
+}
+```
+
+插件管理页提供可视化生效范围配置（全部生效 / 仅勾选生效 / 排除勾选）、分类筛选（按 frontmatter `category` 与已导入自动分组）与「按模型指定人设」折叠面板，支持试测模型名实时高亮、单规则模式、正则校验、排序、单模型关闭及一键恢复跟随，无需手动在 CLI 下修改 JSON 选项。处理 Anthropic 请求时，若原请求启用了 `cache_control` 且总断点数小于 4，会自动保留或为人设块补充缓存断点（保留原 `ttl`）。
 
 `off` 不改请求；`strict` 替换可控 system 文本；`replace` 近似删除身份行后放入人设；`append` 将人设置于宿主文本**之前**，与 CLI 的后置位置不同。
 
