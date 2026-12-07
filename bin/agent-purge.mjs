@@ -49,6 +49,36 @@ const STRICT_REPLACE = new Set(["codex", "claude", "grok", "codebuddy", "hermes"
 const argv = process.argv.slice(2);
 const separator = argv.indexOf("--");
 const controlArgs = separator < 0 ? argv : argv.slice(0, separator);
+// `--` 之后是真正交给宿主的参数；判宿主模式时两处都要看（见 hostModeValue）。
+const passthroughArgs = separator < 0 ? [] : argv.slice(separator + 1);
+
+// 宿主自己的 `--mode` 取值（pi 的 text / json / rpc）。装了 shim 之后宿主是直接构造
+// `pi --mode rpc` 的，插不进 `--` 分隔符；这类值必须原样透传给宿主，否则宿主只看到 exit 2。
+// 这套取值只有 pi 认；别家拿到 `--mode json` 仍按本层手误报错，不能被静默吃掉。
+const HOST_MODE_VALUES = new Set(["text", "json", "rpc"]);
+const hostOwnsMode = (harness, value) => harness === "pi" && value !== undefined && !MODES.includes(value) && HOST_MODE_VALUES.has(value);
+// `--` 之后才是最终交给宿主的参数，先看它；没有分隔符时整条 argv 就是交给宿主的。
+const hostModeValue = (() => {
+	for (const args of [passthroughArgs, controlArgs]) {
+		const inline = args.find((a) => a.startsWith("--mode="));
+		if (inline !== undefined) return inline.slice("--mode=".length);
+		const at = args.indexOf("--mode");
+		if (at !== -1) return args[at + 1];
+	}
+	return undefined;
+})();
+// 点名时 argv[0] 就是家名；裸敲或只给 flag 时跟随 state.json 里那家（见 defaultHarness）。
+const targetHarness = (() => {
+	const named = argv[0];
+	if (named && !named.startsWith("-")) return named;
+	try { return loadState(DATA).state.default?.harness ?? null; } catch { return null; }
+})();
+const isHostMode = hostOwnsMode(targetHarness, hostModeValue);
+const dryRun = controlArgs.includes("--dry-run");
+// 宿主走机器协议时 stdout 就是它的协议流：本层所有诊断（[restore] / [default] / [off] / [cmd] …）
+// 都得在模块顶层就改走 stderr——只要有一行先落到 stdout，JSON-RPC / JSONL 帧就被冲断。
+// 子进程是 stdio inherit、直接写 fd 1，不受这个补丁影响；--dry-run 不启动宿主，保持打到 stdout。
+if (isHostMode && !dryRun) console.log = (...logArgs) => console.error(...logArgs);
 if (controlArgs.includes("--help") || controlArgs.includes("-h")) { help(); process.exit(0); }
 if (argv[0] === "self-uninstall" && !argv.includes("--yes") && !argv.includes("--dry-run")) {
 	console.error(L(
@@ -123,17 +153,6 @@ const flag = (name, fallback) => {
 	return i === -1 ? fallback : controlArgs[i + 1];
 };
 let cmd = argv[0];
-
-// 宿主自己的 `--mode` 取值（pi 的 text / json / rpc）。装了 shim 之后宿主是直接构造
-// `pi --mode rpc` 的，插不进 `--` 分隔符；这类值必须原样透传给宿主，否则宿主只看到 exit 2。
-const HOST_MODE_VALUES = new Set(["text", "json", "rpc"]);
-const hostModeValue = (() => {
-	const inline = controlArgs.find((a) => a.startsWith("--mode="));
-	if (inline !== undefined) return inline.slice("--mode=".length);
-	const at = controlArgs.indexOf("--mode");
-	return at === -1 ? undefined : controlArgs[at + 1];
-})();
-const isHostMode = hostModeValue !== undefined && !MODES.includes(hostModeValue) && HOST_MODE_VALUES.has(hostModeValue);
 
 // 便携版 exe 双击无参数启动时，默认直接打开原生桌面窗口应用
 if (!cmd && isCompiled()) {
@@ -377,9 +396,9 @@ async function launch(name) {
 	const { state } = loadState(DATA);
 	// 由 state.json 决定注入方式；显式 --mode 永远压过它
 	const rawMode = flag("--mode", null);
-	// 宿主自己的 --mode 取值（text / json / rpc）不是本层模式，属于要透传的启动参数；
-	// 其余无法识别的值仍按本层参数报错，手误不会被静默吞掉。
-	if (rawMode !== null && !MODES.includes(rawMode) && !HOST_MODE_VALUES.has(rawMode)) die(`--mode 只能是 ${MODES.join(" / ")}`);
+	// 宿主自己的 --mode 取值（pi 的 text / json / rpc）不是本层模式，属于要透传的启动参数；
+	// 只有 pi 有这套取值面，别家仍按本层参数报错，手误不会被静默吞掉。
+	if (rawMode !== null && !MODES.includes(rawMode) && !hostOwnsMode(name, rawMode)) die(`--mode 只能是 ${MODES.join(" / ")}`);
 	const explicitMode = rawMode !== null && MODES.includes(rawMode) ? rawMode : null;
 	const config = launchConfig(state, name, { mode: explicitMode, persona: flag("--persona", null) === "active" ? state.persona : flag("--persona", null) });
 	const mode = config.mode;
@@ -458,19 +477,20 @@ async function launch(name) {
 		passthrough = argv.slice(dd + 1);
 	} else {
 		const ownWithValue = new Set(["--ask", "--mode", "--persona", "--cwd", "--auto", "--layer"]);
-		const tail = argv.slice(1);
+		// 只有 argv[0] 是家名时才跳过它。`agent-purge --mode rpc` 根本没点名，整个 argv 都是
+		// 透传候选；否则 --mode 被当本层 flag 吃掉、rpc 变成裸位置参数喂给宿主。
+		const named = argv[0] !== undefined && !argv[0].startsWith("-");
+		const tail = named ? argv.slice(1) : argv;
 		for (let i = 0; i < tail.length; i++) {
 			const t = tail[i];
-			// 宿主的 --mode（text / json / rpc）要连值一起交给 harness，不能当本层 flag 吃掉
+			// 宿主的 --mode（pi 的 text / json / rpc）要连值一起交给 harness，不能当本层 flag 吃掉
 			if (t === "--mode") {
-				const value = tail[i + 1];
-				if (value !== undefined && HOST_MODE_VALUES.has(value) && !MODES.includes(value)) passthrough.push("--mode", value);
+				if (hostOwnsMode(name, tail[i + 1])) passthrough.push("--mode", tail[i + 1]);
 				i++;
 				continue;
 			}
 			if (t.startsWith("--mode=")) {
-				const value = t.slice("--mode=".length);
-				if (HOST_MODE_VALUES.has(value) && !MODES.includes(value)) passthrough.push(t);
+				if (hostOwnsMode(name, t.slice("--mode=".length))) passthrough.push(t);
 				continue;
 			}
 			if (ownWithValue.has(t)) {
@@ -508,7 +528,6 @@ async function launch(name) {
 	if (built.unsupported) die(`${name} 做不到：${built.unsupported}`);
 
 	if (built.note) console.log(built.note);
-	const dryRun = controlArgs.includes("--dry-run");
 	const ompProfile = name === "omp" ? (flag("--profile", null) ?? process.env.OMP_PROFILE ?? null) : null;
 	const ompNoExtensions = name === "omp" && argv.includes("--no-extensions");
 	const useExtension = mode !== "off" && (name === "pi" || (name === "omp" && askPrompt === null && !ompProfile && !ompNoExtensions));
@@ -530,9 +549,7 @@ async function launch(name) {
 		if (conflicts.length) die("本次 off 与仍在磁盘上的常驻/项目内容冲突：\n" + conflicts.join("\n") + "\n请先 agent-purge pause 撤下登记内容，再重试。全局选择保持不变。");
 		console.log(state.default?.mode === "off" ? "[off] 总电源关着：本次不安装、不 materialize、不注入；恢复请用 agent-purge resume" : "[off] 本次透传；全局选择保持不变");
 	}
-	// 宿主走机器协议（--mode rpc / json）时 stdout 就是协议流，诊断必须改走 stderr，
-	// 否则会把 JSON-RPC / JSONL 帧冲断；--dry-run 不启动宿主，保持原样打到 stdout。
-	if (isHostMode && !dryRun) console.log = (...logArgs) => console.error(...logArgs);
+	// 宿主模式下这些行也走 stderr：重定向在模块顶层就装好了（[restore] / [default] / [off] 同样覆盖）。
 	console.log(`[cmd] ${[built.cmd, ...previewArgs(built.args)].join(" ")}`);
 	if (extFile) console.log(`[ext] ${extFile}`);
 	if (dryRun) return;
