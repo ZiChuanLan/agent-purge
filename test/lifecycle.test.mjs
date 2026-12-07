@@ -49,3 +49,23 @@ test("CLI delimiter preserves host flags without interpreting them as agent-purg
  assert.match(r.stdout, /\[cmd\].*--help.*--mode host-only.*--ask/);
  assert.doesNotMatch(r.stdout, /① 选/);
 });
+
+// shim 接管 PATH 后，宿主（如 T3 Code）自己构造 `pi --mode rpc`，插不进 `--` 分隔符。
+// 这类宿主模式必须透传，不能当本层 flag 拒掉，否则宿主只看到子进程 exit 2。
+test("host --mode values pass through to the harness without the delimiter", () => {
+ patchState(root, { default: { harness: "pi", mode: "append" }, overrides: {} });
+ for (const value of ["rpc", "json", "text"]) {
+  const r = cli("pi", "--mode", value, "--dry-run");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(`\\[cmd\\].*--mode ${value}`));
+ }
+ const inline = cli("pi", "--mode=rpc", "--dry-run");
+ assert.equal(inline.status, 0, inline.stderr);
+ assert.match(inline.stdout, /\[cmd\].*--mode[= ]rpc/);
+});
+
+test("a mistyped --mode still fails loudly instead of leaking to the harness", () => {
+ const r = cli("pi", "--mode", "apend", "--dry-run");
+ assert.notEqual(r.status, 0);
+ assert.match(r.stderr, /--mode 只能是/);
+});

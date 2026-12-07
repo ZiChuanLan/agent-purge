@@ -124,6 +124,17 @@ const flag = (name, fallback) => {
 };
 let cmd = argv[0];
 
+// 宿主自己的 `--mode` 取值（pi 的 text / json / rpc）。装了 shim 之后宿主是直接构造
+// `pi --mode rpc` 的，插不进 `--` 分隔符；这类值必须原样透传给宿主，否则宿主只看到 exit 2。
+const HOST_MODE_VALUES = new Set(["text", "json", "rpc"]);
+const hostModeValue = (() => {
+	const inline = controlArgs.find((a) => a.startsWith("--mode="));
+	if (inline !== undefined) return inline.slice("--mode=".length);
+	const at = controlArgs.indexOf("--mode");
+	return at === -1 ? undefined : controlArgs[at + 1];
+})();
+const isHostMode = hostModeValue !== undefined && !MODES.includes(hostModeValue) && HOST_MODE_VALUES.has(hostModeValue);
+
 // 便携版 exe 双击无参数启动时，默认直接打开原生桌面窗口应用
 if (!cmd && isCompiled()) {
 	await webCmd();
@@ -365,8 +376,11 @@ async function launch(name) {
 
 	const { state } = loadState(DATA);
 	// 由 state.json 决定注入方式；显式 --mode 永远压过它
-	const explicitMode = flag("--mode", null);
-	if (explicitMode !== null && !MODES.includes(explicitMode)) die(`--mode 只能是 ${MODES.join(" / ")}`);
+	const rawMode = flag("--mode", null);
+	// 宿主自己的 --mode 取值（text / json / rpc）不是本层模式，属于要透传的启动参数；
+	// 其余无法识别的值仍按本层参数报错，手误不会被静默吞掉。
+	if (rawMode !== null && !MODES.includes(rawMode) && !HOST_MODE_VALUES.has(rawMode)) die(`--mode 只能是 ${MODES.join(" / ")}`);
+	const explicitMode = rawMode !== null && MODES.includes(rawMode) ? rawMode : null;
 	const config = launchConfig(state, name, { mode: explicitMode, persona: flag("--persona", null) === "active" ? state.persona : flag("--persona", null) });
 	const mode = config.mode;
 
@@ -447,6 +461,18 @@ async function launch(name) {
 		const tail = argv.slice(1);
 		for (let i = 0; i < tail.length; i++) {
 			const t = tail[i];
+			// 宿主的 --mode（text / json / rpc）要连值一起交给 harness，不能当本层 flag 吃掉
+			if (t === "--mode") {
+				const value = tail[i + 1];
+				if (value !== undefined && HOST_MODE_VALUES.has(value) && !MODES.includes(value)) passthrough.push("--mode", value);
+				i++;
+				continue;
+			}
+			if (t.startsWith("--mode=")) {
+				const value = t.slice("--mode=".length);
+				if (HOST_MODE_VALUES.has(value) && !MODES.includes(value)) passthrough.push(t);
+				continue;
+			}
 			if (ownWithValue.has(t)) {
 				i++;
 				continue;
@@ -504,6 +530,9 @@ async function launch(name) {
 		if (conflicts.length) die("本次 off 与仍在磁盘上的常驻/项目内容冲突：\n" + conflicts.join("\n") + "\n请先 agent-purge pause 撤下登记内容，再重试。全局选择保持不变。");
 		console.log(state.default?.mode === "off" ? "[off] 总电源关着：本次不安装、不 materialize、不注入；恢复请用 agent-purge resume" : "[off] 本次透传；全局选择保持不变");
 	}
+	// 宿主走机器协议（--mode rpc / json）时 stdout 就是协议流，诊断必须改走 stderr，
+	// 否则会把 JSON-RPC / JSONL 帧冲断；--dry-run 不启动宿主，保持原样打到 stdout。
+	if (isHostMode && !dryRun) console.log = (...logArgs) => console.error(...logArgs);
 	console.log(`[cmd] ${[built.cmd, ...previewArgs(built.args)].join(" ")}`);
 	if (extFile) console.log(`[ext] ${extFile}`);
 	if (dryRun) return;
