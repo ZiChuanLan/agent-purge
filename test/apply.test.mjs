@@ -44,7 +44,8 @@ test('CLI use shares application path and rewrites installed static body',()=>{
 });
 test('exclusive apply lock rejects overlapping writer without altering state',()=>{
  const previous=text(join(root,'state.json'));writeFileSync(join(root,'.apply.lock'),JSON.stringify({pid:process.pid}));
- try{assert.throws(()=>applyConfiguration(root,{persona:'a'}),/另一个配置操作/);assert.equal(text(join(root,'state.json')),previous);}finally{rmSync(join(root,'.apply.lock'));}
+ const savedWait=process.env.AGENT_PURGE_LOCK_WAIT_MS;process.env.AGENT_PURGE_LOCK_WAIT_MS="0";
+ try{assert.throws(()=>applyConfiguration(root,{persona:'a'}),/另一个配置操作/);assert.equal(text(join(root,'state.json')),previous);}finally{if(savedWait===undefined)delete process.env.AGENT_PURGE_LOCK_WAIT_MS;else process.env.AGENT_PURGE_LOCK_WAIT_MS=savedWait;rmSync(join(root,'.apply.lock'));}
 });
 test('disableHarness cleans an installed block even when armed state was lost', () => {
  const file=targets.pi.file(); mkdirSync(join(file,'..'),{recursive:true}); writeFileSync(file,'USER RULES\n');
