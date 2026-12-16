@@ -43,11 +43,18 @@ const HOST_PREFIX = "HOST COMPLETE PERSONA (preset own words)";
 /** 模拟 DSH 0.3：section 分层（global + agent scope，nearest wins）+ assemble 瀑布 +
  *  瀑布前记下 complete section、瀑布后无条件 sections=[complete]。 */
 function harness({ presetId = "chat", doc = CHAT_DOC, hostText = HOST_PREFIX, complete = true } = {}) {
+  const state = { presetId, doc, hostText, complete };
   const listeners = new Map();
   const globalSections = new Map();
   const agentSections = new WeakMap();
-  globalSections.set("deployment:persona-prefix", { name: "deployment:persona-prefix", order: 0,
-    text: hostText, ...(complete ? { complete: true } : {}), interpolate: false });
+  // 切预设复用同一个 agent：只换 preset 绑定和新 preset 的 persona section，不重建 agent/ctx。
+  const setPreset = ({ presetId: id = state.presetId, doc: nextDoc = state.doc,
+    hostText: text = state.hostText, complete: isComplete = false } = {}) => {
+    Object.assign(state, { presetId: id, doc: nextDoc, hostText: text, complete: isComplete });
+    globalSections.set("deployment:persona-prefix", { name: "deployment:persona-prefix", order: 0,
+      text, ...(isComplete ? { complete: true } : {}), interpolate: false });
+  };
+  setPreset({ presetId, doc, hostText, complete });
 
   const register = (ctx, section) => {
     const layer = ctx.__agent
@@ -63,8 +70,8 @@ function harness({ presetId = "chat", doc = CHAT_DOC, hostText = HOST_PREFIX, co
   } };
 
   const presetService = {
-    composedPreset: (ctx) => (ctx === agent.ctx ? presetId : undefined),
-    readDocument: async (id) => (id === presetId ? { content: doc } : null),
+    composedPreset: (ctx) => (ctx === agent.ctx ? state.presetId : undefined),
+    readDocument: async (id) => (id === state.presetId ? { content: state.doc } : null),
   };
   const ctx = {
     on: (name, fn) => { (listeners.get(name) ?? listeners.set(name, []).get(name)).push(fn); },
@@ -90,7 +97,7 @@ function harness({ presetId = "chat", doc = CHAT_DOC, hostText = HOST_PREFIX, co
     return out;
   };
   const textOf = (asm) => asm.sections.map((s) => s.text).join("\n");
-  return { ctx, agent, listeners, emit, assemble, textOf, agentSections, globalSections };
+  return { ctx, agent, listeners, emit, assemble, textOf, agentSections, globalSections, presetService, setPreset };
 }
 
 test.after(() => { process.env = saved; rmSync(root, { recursive: true, force: true }); });
@@ -180,4 +187,127 @@ test("旧宿主（无 agentPresets / 无 systemPrompt.section / 无 on）走原�
   (await loadPlugin()).apply(ancient);
   const out = await ancient.systemPrompt.assemble();
   assert.match(out.sections[0].text, new RegExp(MARKER), "老宿主仍由 assemble 包装注入");
+});
+
+const OTHER_COMPLETE_DOC = "- id: persona\n  name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: You are a coding agent.\n- id: other\n  name: '@deepseek-ai/dsh-other'\n  config:\n    complete: true\n";
+const MINIMAL_DOC = "- id: persona\n  name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: You are a helpful software engineer assistant.\n    complete: true\n";
+const FLOW_DOCS = [
+  "- { id: persona, name: '@deepseek-ai/dsh-persona', config: { prefix: x, complete: true } }\n",
+  "[{ id: persona, name: '@deepseek-ai/dsh-persona', config: { prefix: x, complete: true } }]\n",
+];
+
+test("complete 检测限定在 dsh-persona 条目内：别的插件 complete:true 不误挂 shadow", async () => {
+  writeState("append");
+  const h = harness({ presetId: "standard", doc: OTHER_COMPLETE_DOC, complete: false });
+  (await loadPlugin()).apply(h.ctx);
+  await h.emit("agent/created", { agent: h.agent });
+  assert.ok(!h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "别的插件 complete 不该挂 shadow");
+  const text = h.textOf(await h.assemble());
+  assert.match(text, /HOST COMPLETE PERSONA/, "append 保留宿主 persona-prefix");
+  assert.match(text, new RegExp(MARKER));
+});
+
+for (const [i, flowDoc] of FLOW_DOCS.entries()) {
+  test(`flow 风格 preset 文档（变体 ${i + 1}）同样识别 dsh-persona complete:true`, async () => {
+    writeState("replace");
+    const h = harness({ presetId: "chat", doc: flowDoc });
+    (await loadPlugin()).apply(h.ctx);
+    await h.emit("agent/created", { agent: h.agent });
+    assert.ok(h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "flow 文档应挂 shadow");
+    const text = h.textOf(await h.assemble());
+    assert.match(text, new RegExp(MARKER));
+    assert.doesNotMatch(text, /HOST COMPLETE PERSONA/);
+  });
+}
+
+test("append + complete preset：空 shadow 顶掉宿主 persona-prefix，人设仍追加生效", async () => {
+  writeState("append");
+  const h = harness({ presetId: "chat", doc: CHAT_DOC });
+  (await loadPlugin()).apply(h.ctx);
+  await h.emit("agent/created", { agent: h.agent });
+  const asm = await h.assemble();
+  const text = h.textOf(asm);
+  assert.match(text, new RegExp(MARKER), "append 人设必须生效");
+  assert.doesNotMatch(text, /HOST COMPLETE PERSONA/, "complete preset 下空 shadow 顶掉宿主 persona-prefix");
+  assert.equal(asm.sections[asm.sections.length - 1].name, "agent-purge", "人设追加在其余段之后");
+});
+
+test("同一 agent 切预设 chat→standard：摘掉旧 shadow，宿主 persona 恢复；切回 chat 再重挂", async () => {
+  writeState("append");
+  const h = harness({ presetId: "chat", doc: CHAT_DOC });
+  (await loadPlugin()).apply(h.ctx);
+  await h.emit("agent/created", { agent: h.agent });
+  assert.match(h.textOf(await h.assemble()), new RegExp(MARKER));
+  assert.ok(h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "chat 挂 shadow");
+
+  h.setPreset({ presetId: "standard", doc: STANDARD_DOC, hostText: "STANDARD HOST PERSONA", complete: false });
+  await h.assemble();
+  assert.ok(!h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "切到无 complete 的 standard 后摘掉旧 shadow");
+  const standard = h.textOf(await h.assemble());
+  assert.match(standard, /STANDARD HOST PERSONA/, "standard 宿主 persona 恢复");
+  assert.match(standard, new RegExp(MARKER));
+
+  h.setPreset({ presetId: "chat", doc: CHAT_DOC, hostText: HOST_PREFIX, complete: true });
+  await h.assemble(); // 兜底轮挂回 shadow；本轮 completeSection 已取走
+  assert.ok(h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "切回 chat 重挂 shadow");
+  const chat = h.textOf(await h.assemble());
+  assert.match(chat, new RegExp(MARKER));
+  assert.doesNotMatch(chat, /HOST COMPLETE PERSONA/);
+});
+
+test("同一 agent 切 complete preset chat→minimal：摘旧挂新，replace 仍命中 agent-purge", async () => {
+  writeState("replace");
+  const h = harness({ presetId: "chat", doc: CHAT_DOC });
+  (await loadPlugin()).apply(h.ctx);
+  await h.emit("agent/created", { agent: h.agent });
+  assert.match(h.textOf(await h.assemble()), new RegExp(MARKER));
+
+  h.setPreset({ presetId: "minimal", doc: MINIMAL_DOC, hostText: "MINIMAL HOST PERSONA", complete: true });
+  const text = h.textOf(await h.assemble());
+  assert.match(text, new RegExp(MARKER));
+  assert.doesNotMatch(text, /MINIMAL HOST PERSONA/);
+  assert.ok(h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "minimal 重新挂上 shadow");
+});
+
+test("瀑布兜底：agent/created 没挂上 shadow 时补挂，下一轮命中 agent-purge", async () => {
+  writeState("replace");
+  const h = harness({ presetId: "chat", doc: CHAT_DOC });
+  (await loadPlugin()).apply(h.ctx);
+  // 故意不 emit agent/created
+  const first = h.textOf(await h.assemble());
+  assert.match(first, /HOST COMPLETE PERSONA/, "兜底轮 completeSection 已在瀑布前取走，宿主仍还原");
+  assert.ok(h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "兜底已补挂 shadow");
+  const second = h.textOf(await h.assemble());
+  assert.match(second, new RegExp(MARKER), "下一轮 agent-purge 生效");
+  assert.doesNotMatch(second, /HOST COMPLETE PERSONA/);
+});
+
+test("async completePreset 等待期间 disposed：不再补挂 shadow（created 路径）", async () => {
+  writeState("replace");
+  const h = harness({ presetId: "chat", doc: CHAT_DOC });
+  let release = null;
+  h.presetService.readDocument = () => new Promise((resolve) => { release = () => resolve({ content: CHAT_DOC }); });
+  (await loadPlugin()).apply(h.ctx);
+  const created = h.emit("agent/created", { agent: h.agent });
+  assert.equal(typeof release, "function", "created 的 readDocument 已挂起");
+  await h.emit("agent/disposed", { agent: h.agent });
+  release();
+  await created;
+  assert.ok(!h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "disposed 后不再挂 shadow");
+});
+
+test("async completePreset 等待期间 disposed：不补挂 shadow（瀑布兜底路径）", async () => {
+  writeState("replace");
+  const h = harness({ presetId: "chat", doc: CHAT_DOC });
+  let release = null;
+  h.presetService.readDocument = () => new Promise((resolve) => { release = () => resolve({ content: CHAT_DOC }); });
+  (await loadPlugin()).apply(h.ctx);
+  const assembling = h.assemble();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(typeof release, "function", "瀑布兜底的 readDocument 已挂起");
+  await h.emit("agent/disposed", { agent: h.agent });
+  release();
+  const asm = await assembling;
+  assert.ok(!h.agentSections.get(h.agent)?.has("deployment:persona-prefix"), "disposed 后兜底不再挂 shadow");
+  assert.match(h.textOf(asm), /HOST COMPLETE PERSONA/);
 });
