@@ -1,8 +1,8 @@
 import { isolate } from "./isolate.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { extensionSource } from '../lib/extension.mjs';
@@ -394,5 +394,49 @@ test('dsh slash command plugin: applies without ReferenceError, registers only /
  // 不传 profileContext 也能安全回落，不报错
  const fallbackCtx = { inject: () => {} };
  plugin.apply(fallbackCtx);
+});
+
+test('dsh slash plugin: sync refreshes an installed old index.js that still registers /ap (issue #35 follow-up)', async () => {
+ const dsh = await import('../lib/dsh.mjs');
+ const { applyConfiguration } = await import('../lib/apply.mjs');
+ const OLD = '// 旧版 /purge 插件（含 /ap 别名）\nexport default { name: "agent-purge-slash", apply() { const names = ["purge", "ap"]; } };\n';
+ dsh.addPlugin(dsh.SLASH_RESIDENT, OLD);
+ const file = dsh.pluginFileOnDisk(dsh.SLASH_RESIDENT);
+ assert.equal(readFileSync(file, 'utf8'), OLD);
+
+ state('append', 'a', { armed: { dsh: ['slash'] }, dshRuntime: { headless: { enabled: false } } });
+ const report = applyConfiguration(root);
+ const row = report.results.find(r => r.harness === 'dsh' && r.channel === 'slash');
+ assert.equal(row?.status, 'written', JSON.stringify(report));
+
+ const fresh = readFileSync(file, 'utf8');
+ assert.equal(fresh, dsh.slashSource(root), 'sync 后 index.js 应是当前版本源码');
+ assert.doesNotMatch(fresh, /\["purge", "ap"\]/, '旧版注册 /ap 的源码不应保留');
+ assert.deepEqual(readdirSync(dirname(file)).sort(), ['.agent-purge.files.json', 'index.js', 'package.json'], '旧版插件不应留下备份/残留');
+ assert.equal(dsh.hasPluginAny(dsh.SLASH_RESIDENT), true);
+
+ dsh.removePlugin(dsh.SLASH_RESIDENT);
+});
+
+test('dsh slash plugin: /purge name collision skips registration without throwing (issue #35 follow-up)', async () => {
+ const { slashSource } = await import('../lib/dsh.mjs');
+ state('append', 'a', { armed: { dsh: ['slash'] }, dshRuntime: {} });
+ const plugin = (await fromSource(slashSource(root))).default;
+ const attempted = [];
+ const mockCtx = {
+  get: (k) => k === 'profileContext' ? { name: 'web' } : undefined,
+  inject: (deps, callback) => {
+   callback({
+    commands: {
+     register: (spec) => { attempted.push(spec.name); throw new Error('命令已存在: ' + spec.name); }
+    }
+   });
+  }
+ };
+ assert.doesNotThrow(() => plugin.apply(mockCtx));
+ assert.deepEqual(attempted, ['purge'], '只应尝试注册 /purge，不再尝试 /ap');
+ // register 全部抛错：成功注册 0 个命令，apply 不崩溃
+ const log = readFileSync(join(root, 'dsh.log'), 'utf8');
+ assert.match(log, /command skip \/purge/, '撞名应记入 dsh.log');
 });
 
