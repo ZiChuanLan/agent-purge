@@ -343,7 +343,7 @@ test('dsh deep purge: auto approval, noise stripping, strict complete and contex
  assert.equal(approvalOff, 'delegated');
 });
 
-test('dsh slash command plugin: applies without ReferenceError, registers /purge & /ap, updates per-profile state (issue #12)', async () => {
+test('dsh slash command plugin: applies without ReferenceError, registers only /purge, updates per-profile state (issue #12, #35)', async () => {
  const { slashSource } = await import('../lib/dsh.mjs');
  state('append', 'a', { armed: { dsh: ['install', 'slash'] }, dshRuntime: {} });
  const plugin = (await fromSource(slashSource(root))).default;
@@ -364,7 +364,9 @@ test('dsh slash command plugin: applies without ReferenceError, registers /purge
  // issue #12: apply 不能报 ReferenceError: hostProfile is not defined 或 Assignment to constant variable
  plugin.apply(mockCtx);
  assert.ok(registered['purge']);
- assert.ok(registered['ap']);
+ // issue #35: /ap 别名已移除，只保留 /purge 主名
+ assert.ok(!registered['ap'], '/ap 不应再注册');
+ assert.deepEqual(Object.keys(registered), ['purge'], '只应注册一个命令名');
 
  // 执行 /purge on，写入当前 profile (web)
  const resOn = registered['purge'].handler({ rawInput: 'on' });
