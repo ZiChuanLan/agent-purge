@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { CORE_TEMPLATES, installWorkbuddy, installWorkbuddyPrompt, installWorkbuddySystemPrompt, patchTemplateContent, uninstallWorkbuddy, uninstallWorkbuddyPrompt, uninstallWorkbuddySystemPrompt, workbuddyActiveFile, workbuddyPromptBlocked, workbuddySettingsFile, workbuddySystemPromptState } from "../lib/workbuddy.mjs";
+import { CORE_TEMPLATES, findTemplatesDir, installWorkbuddy, installWorkbuddyPrompt, installWorkbuddySystemPrompt, patchTemplateContent, uninstallWorkbuddy, uninstallWorkbuddyPrompt, uninstallWorkbuddySystemPrompt, workbuddyActiveFile, workbuddyPromptBlocked, workbuddySettingsFile, workbuddySystemPromptState } from "../lib/workbuddy.mjs";
 
 test("workbuddy: patchTemplateContent in strict/replace/append modes", () => {
 	const original = `This conversation is powered by {{ modelName }}\n\nYour main goal is to follow the USER's instructions...\nYou are WorkBuddy.\n{{ WorkbuddyMemory_1 }}\n{{ UserInstructionsContent }}\n`;
@@ -375,4 +375,95 @@ test("workbuddy: 插件 cache append 模式保留主提示词原文", () => {
 		else process.env.WORKBUDDY_CONFIG_DIR = previous;
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+// ── 多版本布局（5.12.x）：<installDir>/versions/<ver>/resources/... ─────────
+function sandboxAiInstall(t) {
+	const root = mkdtempSync(join(tmpdir(), "ap-wb-ver-"));
+	const home = join(root, "home");
+	const install = join(root, "WorkBuddyAI");
+	mkdirSync(join(home, "AppData", "Local"), { recursive: true });
+	mkdirSync(join(home, "AppData", "Roaming"), { recursive: true });
+	mkdirSync(install, { recursive: true });
+	writeFileSync(join(install, "WorkBuddyAI.exe"), "", "utf8");
+	const saved = {};
+	const env = {
+		USERPROFILE: home,
+		HOME: home,
+		LOCALAPPDATA: join(home, "AppData", "Local"),
+		APPDATA: join(home, "AppData", "Roaming"),
+		PUBLIC: join(root, "Public"),
+		ProgramData: join(root, "ProgramData"),
+		AGENT_PURGE_DRIVES: root,
+		AGENT_PURGE_APP_DIRS: join(root, "no-apps"),
+		WORKBUDDY_AI_TEMPLATES_DIR: join(root, "no-env-dir"),
+	};
+	for (const [k, v] of Object.entries(env)) {
+		saved[k] = process.env[k];
+		process.env[k] = v;
+	}
+	t.after(() => {
+		for (const [k, v] of Object.entries(saved)) {
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
+		}
+		rmSync(root, { recursive: true, force: true });
+	});
+	return { root, home, install };
+}
+
+const writeTpl = (dir, name = "workbuddy-prompt.tpl", text = "ORIGINAL {{ modelName }}\n") => {
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, name), text, "utf8");
+};
+
+test("workbuddy-ai: findTemplatesDir 命中多版本布局（versions/<ver>/resources/...）", (t) => {
+	const { install } = sandboxAiInstall(t);
+	const tplDir = join(install, "versions", "5.12.5", "resources", "app.asar.unpacked", "resources", "templates");
+	writeTpl(tplDir);
+	assert.equal(findTemplatesDir("workbuddy-ai"), tplDir);
+});
+
+test("workbuddy-ai: 多版本并存取最高版本，跳过 .orphaned_at", (t) => {
+	const { install } = sandboxAiInstall(t);
+	const older = join(install, "versions", "5.9.4", "resources", "app.asar.unpacked", "resources", "templates");
+	const newer = join(install, "versions", "5.12.5", "resources", "app.asar.unpacked", "resources", "templates");
+	const orphan = join(install, "versions", "5.13.0", "resources", "app.asar.unpacked", "resources", "templates");
+	writeTpl(older);
+	writeTpl(newer);
+	writeTpl(orphan);
+	writeFileSync(join(install, "versions", "5.13.0", ".orphaned_at"), "2026-11-20T00:00:00.000Z\n", "utf8");
+	assert.equal(findTemplatesDir("workbuddy-ai"), newer, "5.12.5 > 5.9.4，且带 .orphaned_at 的 5.13.0 跳过");
+});
+
+test("workbuddy-ai: 旧扁平布局仍然命中", (t) => {
+	const { install } = sandboxAiInstall(t);
+	const flat = join(install, "resources", "app.asar.unpacked", "resources", "templates");
+	writeTpl(flat);
+	assert.equal(findTemplatesDir("workbuddy-ai"), flat);
+});
+
+test("workbuddy-ai: 多版本候选优先于旧扁平候选，且 installWorkbuddyPrompt 透出 templates 结果", (t) => {
+	const { root, install } = sandboxAiInstall(t);
+	const flat = join(install, "resources", "app.asar.unpacked", "resources", "templates");
+	const versioned = join(install, "versions", "5.12.5", "resources", "app.asar.unpacked", "resources", "templates");
+	writeTpl(flat);
+	writeTpl(versioned);
+	assert.equal(findTemplatesDir("workbuddy-ai"), versioned);
+
+	const configDir = join(root, ".workbuddy-ai");
+	mkdirSync(join(configDir, "app"), { recursive: true });
+	writeFileSync(join(configDir, "app", "app-config.json"), JSON.stringify({ locale: "en-US" }) + "\n", "utf8");
+	const saved = process.env.WORKBUDDY_AI_CONFIG_DIR;
+	process.env.WORKBUDDY_AI_CONFIG_DIR = configDir;
+	t.after(() => {
+		if (saved === undefined) delete process.env.WORKBUDDY_AI_CONFIG_DIR;
+		else process.env.WORKBUDDY_AI_CONFIG_DIR = saved;
+	});
+	const res = installWorkbuddyPrompt(join(root, "ap-data"), { personaText: "AP_VERSIONED", mode: "replace", harness: "workbuddy-ai" });
+	assert.equal(res.status, "installed");
+	assert.equal(res.templates.status, "installed");
+	assert.equal(res.templates.templatesDir, versioned);
+	assert.match(readFileSync(join(versioned, "workbuddy-prompt.tpl"), "utf8"), /AP_VERSIONED/);
+	assert.match(readFileSync(join(flat, "workbuddy-prompt.tpl"), "utf8"), /ORIGINAL/, "旧扁平模板不被写入");
 });
