@@ -3,7 +3,30 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { CORE_TEMPLATES, findTemplatesDir, installWorkbuddy, installWorkbuddyPrompt, installWorkbuddySystemPrompt, patchTemplateContent, uninstallWorkbuddy, uninstallWorkbuddyPrompt, uninstallWorkbuddySystemPrompt, workbuddyActiveFile, workbuddyPromptBlocked, workbuddySettingsFile, workbuddySystemPromptState } from "../lib/workbuddy.mjs";
+import { CORE_TEMPLATES, findTemplatesDir, installWorkbuddy, installWorkbuddyPrompt, installWorkbuddySystemPrompt, patchTemplateContent, uninstallWorkbuddy, uninstallWorkbuddyPrompt, uninstallWorkbuddySystemPrompt, workbuddyActiveFile, workbuddyHome, workbuddyPromptBlocked, workbuddySettingsFile, workbuddySystemPromptState } from "../lib/workbuddy.mjs";
+import { userHome } from "../lib/paths.mjs";
+
+test("workbuddy: workbuddyHome 不采信指向对方版本的环境变量（#39）", () => {
+	const dir = mkdtempSync(join(tmpdir(), "ap-wb-guard-"));
+	const savedCn = process.env.WORKBUDDY_CONFIG_DIR;
+	const savedAi = process.env.WORKBUDDY_AI_CONFIG_DIR;
+	try {
+		process.env.WORKBUDDY_CONFIG_DIR = join(dir, ".workbuddy-ai");
+		assert.equal(workbuddyHome("workbuddy"), join(userHome(), ".workbuddy"), "国际版目录不能污染国内版配置根");
+		process.env.WORKBUDDY_CONFIG_DIR = join(dir, ".workbuddy");
+		assert.equal(workbuddyHome("workbuddy"), join(dir, ".workbuddy"), "指向自己的 .workbuddy 照常采信");
+		process.env.WORKBUDDY_CONFIG_DIR = join(dir, "my-wb-config");
+		assert.equal(workbuddyHome("workbuddy"), join(dir, "my-wb-config"), "自定义目录照常采信");
+		process.env.WORKBUDDY_AI_CONFIG_DIR = join(dir, ".workbuddy");
+		assert.equal(workbuddyHome("workbuddy-ai"), join(userHome(), ".workbuddy-ai"), "国内版目录不能污染国际版配置根");
+	} finally {
+		if (savedCn === undefined) delete process.env.WORKBUDDY_CONFIG_DIR;
+		else process.env.WORKBUDDY_CONFIG_DIR = savedCn;
+		if (savedAi === undefined) delete process.env.WORKBUDDY_AI_CONFIG_DIR;
+		else process.env.WORKBUDDY_AI_CONFIG_DIR = savedAi;
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 test("workbuddy: patchTemplateContent in strict/replace/append modes", () => {
 	const original = `This conversation is powered by {{ modelName }}\n\nYour main goal is to follow the USER's instructions...\nYou are WorkBuddy.\n{{ WorkbuddyMemory_1 }}\n{{ UserInstructionsContent }}\n`;
