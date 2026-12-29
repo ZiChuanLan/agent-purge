@@ -24,6 +24,16 @@ export async function captureHot(h,out) {
  }
  async function rpc(method,params){const id=randomUUID();return wait(e=>e.id===id,()=>child.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n'));}
  const sessionId=randomUUID();
+ const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b.text ?? b.content ?? '').filter(x => typeof x === 'string').join('\n') : '';
+ // DSH 0.4 的会话内 system 变更走追加消息 + supersession 声明；历史里的旧 marker 已被声明取代，不算残留。
+ const dshAdmission = body => {
+  const last = [...(body?.messages ?? body?.input ?? [])].reverse().find(m => m.role === 'system');
+  if (!last) return null;
+  const raw = textOf(last.content);
+  return /replaces? (?:the earlier instructions from|all earlier system-prompt sections)|none of the earlier system-prompt sections apply/i.test(raw)
+   ? raw.replace(/^(?:From this point onward, )?the following (?:complete system prompt |system-prompt sections )?replaces? (?:all earlier system-prompt sections|the earlier instructions from [^\n]+)\.\s*/i, '')
+   : null;
+ };
  async function prompt(message){if(h==='dsh'){await rpc('session/prompt',{sessionId,contentBlocks:[{type:'text',text:message}]});return rpc('session/wait',{sessionId});}const id=randomUUID();return wait(e=>e.type==='agent_end',()=>child.stdin.write(JSON.stringify({id,type:'prompt',message})+'\n'));}
  try{
   const flags=configure(h,env,p.url,cwd);seed(env,h,'append',`Shared neutral fixture prefix. Marker ${a}.`);
@@ -37,8 +47,12 @@ export async function captureHot(h,out) {
   if(h==='dsh'){await rpc('initialize',{cwd,provider:'deepseek-official',model:'deepseek-flash'});report.sessionId=sessionId;}else{const id=randomUUID();await wait(e=>e.type==='response'&&e.id===id,()=>child.stdin.write(JSON.stringify({id,type:'prompt',message:'/purge on'})+'\n'));}
   for(const [label,args,marker] of [['A',null,a],['B',['use','capture-b'],b],['strict',['mode','strict'],b],['off',['pause'],null]]){
    if(args)await command(args);const start=p.captures.length;await prompt(`Reply CAPTURE_OK. Turn ${label}.`);
-   const requests=p.captures.slice(start).filter(r=>requestKind(r.body)==='main').map(r=>{const {text: _text,...analysis}=inspectRequest(r.body,marker||a);return {id:r.id,...analysis,oldMarkerCount:inspectRequest(r.body,a).markerCount,newMarkerCount:inspectRequest(r.body,b).markerCount,userMessages:(r.body.messages??r.body.input??[]).filter(m=>m.role==='user').length};});
-   const ok=requests.length>0&&requests.every(r=>label==='off'?r.oldMarkerCount===0&&r.newMarkerCount===0:r.markerCount===1&&(label==='A'?r.newMarkerCount===0:r.oldMarkerCount===0));
+   const requests=p.captures.slice(start).filter(r=>requestKind(r.body)==='main').map(r=>{const {text: _text,...analysis}=inspectRequest(r.body,marker||a);const admission=h==='dsh'?dshAdmission(r.body):null;return {...analysis,admission,oldMarkerCount:inspectRequest(r.body,a).markerCount,newMarkerCount:inspectRequest(r.body,b).markerCount,userMessages:(r.body.messages??r.body.input??[]).filter(m=>m.role==='user').length};});
+   const ok=requests.length>0&&requests.every(r=>r.admission!==null
+    ? (label==='off' ? !r.admission.includes(a)&&!r.admission.includes(b)&&/You are an AI agent/i.test(r.admission)
+      : label==='A' ? r.admission.includes(a)&&!r.admission.includes(b)
+      : r.admission.includes(b)&&!r.admission.includes(a))
+    : label==='off'?r.oldMarkerCount===0&&r.newMarkerCount===0:r.markerCount===1&&(label==='A'?r.newMarkerCount===0:r.oldMarkerCount===0));
    steps.push({label,status:ok?'passed':'mismatch',pid:child.pid,requests});
   }
   report.status=steps.every(s=>s.status==='passed')?'passed':'mismatch';

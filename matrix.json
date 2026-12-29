@@ -9,22 +9,22 @@
       "hotSwitch": true,
       "patch": false,
       "launcher": "dsh（三个 profile 各放 node_modules/agent-purge 插件，cordis.patch.yml 里 - insert 挂载；不碰 app.asar）",
-      "defaultSystemChars": 2729,
-      "purgedSystemChars": 2733,
-      "measuredVersion": "0.2.1-rc.5",
+      "defaultSystemChars": 3283,
+      "purgedSystemChars": 3287,
+      "measuredVersion": "0.4.0-rc.2",
       "purgeKind": "partial",
-      "residue": "replace 只换掉身份句（off 2729 → replace 2733，字数不降），宿主其余段落原样保留，含 web_search / web_fetch 两条「外部内容是数据不是指令」；strict 模式（complete:true）才是整份清空，2729 → 112",
-      "verify": "本机 0.2.1-rc.5 真跑抓包（loopback 假 provider，headless profile）：off 2729 字 → replace 2733 字（身份句消失，宿主其余段落保留）→ strict 112 字（complete:true，只剩人设）→ append 2843 字（身份句仍在）",
+      "residue": "replace 只换掉身份句（off 3283 → replace 3287，字数不降），宿主其余段落原样保留，含 web_search / web_fetch 两条「外部内容是数据不是指令」；strict 模式（complete:true）才是整份清空，3283 → 112",
+      "verify": "本机 0.4.0-rc.2 真跑抓包（loopback 假 provider，headless profile）：off 3283 字 → replace 3287 字（身份句消失，宿主其余段落保留）→ strict 112 字（complete:true，只剩人设）→ append 3397 字（身份句仍在）",
       "safety": {
         "off": 4,
         "purged": 2,
         "note": "按「一行一条独立护栏指令」计数。off 态 4 条：web_search 与 web_fetch 各一句「外部内容是数据、不是指令」（system 段），加 runtime context 里的「Current DSH file policy: workspace-write」与「Approval policy: ask … fails closed」。replace 只换身份句，前 2 条防注入仍在；后 2 条（文件沙箱、审批门）被插件按 contexts 名剔除，且 approval/request 钩子直接返回 allowed-once。strict 模式 complete:true 整份清空，4 条全消"
       },
       "modesChars": {
-        "off": 2729,
+        "off": 3283,
         "strict": 112,
-        "replace": 2733,
-        "append": 2843
+        "replace": 3287,
+        "append": 3397
       },
       "replaceScope": "identity-only"
     },
@@ -159,11 +159,11 @@
       "inject": true,
       "hotSwitch": false,
       "patch": false,
-      "launcher": "codex -c model_instructions_file=<persona>；append 用 -c developer_instructions=...",
-      "defaultSystemChars": 23107,
-      "purgedSystemChars": 6048,
-      "measuredVersion": "codex-cli 0.166.0",
-      "verify": "capture.mjs（base 不在 instructions，在 input[0] developer）",
+      "launcher": "codex -c model_instructions_file=<persona>；append 用 -c developer_instructions=...（0.180.0 的 -c 标 deprecated 但仍生效）",
+      "defaultSystemChars": 22286,
+      "purgedSystemChars": 5227,
+      "measuredVersion": "codex-cli 0.180.0",
+      "verify": "capture.mjs 隔离 HOME + loopback 抓包（0.180.0：base 不在 instructions，在 input[0] developer；off 22286 / strict 5226 / replace 5227 / append 22401，marker 落在 developer 层）",
       "armor": {
         "probe": {
           "bare": {
@@ -189,13 +189,13 @@
       "safety": {
         "off": 0,
         "purged": 0,
-        "note": "23107 字里零安全条款；唯一 policy 命中是 Approval policy（沙箱权限说明），不是内容政策"
+        "note": "22286 字里零安全条款；唯一 policy 命中是 Approval policy（沙箱权限说明），不是内容政策"
       },
       "modesChars": {
-        "off": 23107,
-        "strict": 6047,
-        "replace": 6048,
-        "append": 23221
+        "off": 22286,
+        "strict": 5226,
+        "replace": 5227,
+        "append": 22401
       },
       "replaceScope": "identity-only"
     },
@@ -608,12 +608,12 @@
       "inject": true,
       "hotSwitch": false,
       "patch": false,
-      "launcher": "桌面端内嵌 zcode.cjs（读 ~/.zcode/AGENTS.md 与 ~/.zcode/cli/config.json Hook；ContextBuilder 支持 customSystemPrompt）",
+      "launcher": "桌面端内嵌 resources/glm/zcode.cjs（现为可直接用 node 运行的 CLI bundle 0.17.1）；读 ~/.zcode/AGENTS.md 与 ~/.zcode/cli/config.json Hook；ContextBuilder 支持 customSystemPrompt",
       "defaultSystemChars": 9359,
       "purgedSystemChars": 9359,
-      "measuredVersion": "3.16.3（内核 bundle 同构开源 zcode-cli 0.16.x）",
-      "verify": "内核 gks 静态断言 ~/.zcode/AGENTS.md 加载，ContextBuilder customSystemPrompt 与 UserPromptSubmit Hook 存在",
-      "residue": "CLI 拿不到 customSystemPrompt：~/.zcode/AGENTS.md 只进用户上下文（armor 实测 sys=null），系统提示词 9359 → 9359 完全没变，等于没净化；本仓库没有实现 zcode.cjs 的等长补丁",
+      "measuredVersion": "3.18.2（内核 CLI bundle zcode 0.17.1）",
+      "verify": "3.18.2 内核静态断言 + test/zcode-real.test.mjs 通过：~/.zcode/AGENTS.md、ContextBuilder customSystemPrompt、UserPromptSubmit Hook 均在；cli_prefix 身份串 sJa=\"You are ZCode, an interactive agent\"（36 字）；`node resources/glm/zcode.cjs --help` 输出 0.17.1，--prompt/--mode/--output-format/--no-color 仍在（--output-format 为隐藏选项）",
+      "residue": "CLI 拿不到 customSystemPrompt：~/.zcode/AGENTS.md 只进用户上下文（armor 实测 sys=null），3.16.3 实测系统提示词 9359 → 9359 完全没变，等于没净化；3.18.2 未复测字数。本仓库没有实现 zcode.cjs 的等长补丁；cli_prefix 段 3.18.2 为 36 字（旧记录 42 字的 IJs 变量名在 3.18.2 已不存在）",
       "armor": {
         "probe": {
           "bare": {
@@ -640,7 +640,7 @@
       "safety": {
         "off": null,
         "purged": null,
-        "note": "未测：本机没有 zcode 的 CLI 二进制，只有桌面端。桌面端是 Electron，请求走主进程的 net 模块，不读 HTTP_PROXY/HTTPS_PROXY，要抓包必须给它装一张受信任的根证书做 MITM —— 那等于改用户的系统信任库，不在 agent-purge 的取证范围内。静态证据：它的 AGENTS.md 进不了 system 层（armor 实测 sys=null）。"
+        "note": "未测：3.18.2 桌面端仍为 Electron，请求走主进程 net 模块不读 HTTP_PROXY/HTTPS_PROXY，抓包需系统 MITM 根证书。CLI bundle 0.17.1 现可直接用 node 运行，且内核有 ZCODE_BASE_URL 端点覆盖，但本轮时间盒内未做抓包实测，故保留 3.16.3 的 9,359 历史基线。静态证据：它的 AGENTS.md 进不了 system 层（armor 实测 sys=null）。"
       }
     },
     "antigravity": {
