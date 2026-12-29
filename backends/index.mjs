@@ -196,7 +196,7 @@ export const backends = {
 		manual: [
 			"CLI 拿不到 customSystemPrompt（只有 app-server/SDK 能传）；CLI 只有 UserPromptSubmit hook 注入，且落在 user 角色。",
 			"注入配方: ~/.zcode/cli/config.json 里 hooks.enabled=true + UserPromptSubmit hook 返回 additionalContext。",
-			"归零配方: 等长替换 resources/glm/zcode.cjs 里的 IJs（42 字），但 cli_prefix 段仍留 42 字。",
+			"归零配方: 等长替换 resources/glm/zcode.cjs 里 cli_prefix 段的身份串 sJa（\"You are ZCode, an interactive agent\"，36 字；压缩变量名随版本变，按字符串搜），但 cli_prefix 段仍留 36 字。",
 		],
 	}),
 
