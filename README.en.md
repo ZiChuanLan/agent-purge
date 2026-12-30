@@ -25,6 +25,7 @@ English | [日本語](README.ja.md) | [简体中文](README.md)
 </div>
 
 **agent-purge** is a local prompt configuration and persona orchestration tool that provides a unified persona gateway for coding agents such as Codex, Claude Code, OpenCode, pi, DeepSeek Harness, WorkBuddy, and Kilo Code. You can configure everything through a modern Web dashboard or launch agents directly via CLI; each harness retains its native tools, models, and workflows.
+Many also use it as a multi-agent persona purge tool: clean or replace each coding agent's default identity and system prompt from one place.
 
 ## Key Capabilities
 
