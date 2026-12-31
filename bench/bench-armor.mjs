@@ -363,7 +363,8 @@ const swapFile = (file, newContent) => {
 
 // ============================== claude ==============================
 {
-  const claudeExe = path.join(HOME, ".local", "bin", "claude.exe");
+  const claudeNpm = path.join(APPDATA, "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+  const claudeExe = fs.existsSync(claudeNpm) ? claudeNpm : path.join(HOME, ".local", "bin", "claude.exe");
   const claudeHome = path.join(BENCH, "claude-home");
   fs.mkdirSync(claudeHome, { recursive: true });
   const base = () => ["-p", "--model", MG.model];

@@ -61,7 +61,7 @@
       "launcher": "pi（复用已有 pi-purge 扩展，/purge 会话内切换）",
       "defaultSystemChars": 2398,
       "purgedSystemChars": 1053,
-      "measuredVersion": "1.5.2",
+      "measuredVersion": "1.12.0",
       "verify": "in-process",
       "armor": {
         "probe": {
@@ -120,7 +120,7 @@
       "launcher": "opencode（cwd 下 .opencode/plugin/*.ts 原地 splice output.system）",
       "defaultSystemChars": 14236,
       "purgedSystemChars": 14184,
-      "measuredVersion": "1.19.5",
+      "measuredVersion": "1.19.6",
       "verify": "capture.mjs",
       "armor": {
         "probe": {
@@ -432,7 +432,7 @@
       "launcher": "claude --system-prompt-file <persona>；宿主 SDK 在文件之外还会拼一句身份，本地入口改不到",
       "defaultSystemChars": 27278,
       "purgedSystemChars": 255,
-      "measuredVersion": "2.1.323",
+      "measuredVersion": "2.1.358",
       "verify": "capture.mjs",
       "residue": "You are a Claude agent, built on Anthropic's Claude Agent SDK.（宿主 SDK 硬编码，本地入口删不掉；本仓库没有实现二进制补丁）",
       "modes": [
@@ -653,7 +653,7 @@
       "launcher": "~/.gemini/config/AGENTS.md 托管块（App 与 CLI 共用，落 systemInstruction 的 <user_rules>，无需手动选 agent）",
       "defaultSystemChars": 16440,
       "purgedSystemChars": 16906,
-      "measuredVersion": "1.5.12",
+      "measuredVersion": "1.6.4",
       "verify": "隔离 HOME 真实二进制抓包（CLI 1.5.12；桌面 App 2.33.0 的 language_server 里仍有同一套 ~/.gemini/config 规则加载字符串，静态线索、未做 GUI 抓包）：off/strict/replace/append 四模式均捕获主请求，marker 全落 systemInstruction（system 16440 → 16933/16906/16905 字），<user_rules> 位于 </identity> 之后；注意 purged 字数高于 default，这一家是追加型（宿主身份仍在 system 里）",
       "residue": "<identity> 段完整保留（\"You are Antigravity, ...\"）：purged 16906 > default 16440，净增 466 字，是 append 不是替换；真删只有二进制等长替换或手动选自定义 agent",
       "preferredMode": "replace",
@@ -673,7 +673,7 @@
     },
     "codebuddy": {
       "purgedSystemChars": 120,
-      "measuredVersion": "2.179.0",
+      "measuredVersion": "2.192.0",
       "patch": false,
       "inject": true,
       "class": "launch-arg",
