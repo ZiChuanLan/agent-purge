@@ -82,7 +82,7 @@ test('sponsor section wired into renderTargetList and README trilingual slots', 
     ['README.en.md', 'Sponsored by', 'Become a partner', 'readme-sponsor-wnapi-en', 'WNAPI', 'Direct routes · Free trial →'],
     ['README.ja.md', 'スポンサー', 'パートナーになる', 'readme-sponsor-wnapi-ja', 'WNAPI', '直結ルート · 無料体験 →']
   ]) {
-    const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const line = `${label} · [${cta}](mailto:`;
     assert.ok(text.includes(line), `${file} 缺少 Sponsored by · Become a partner 格式的赞助行`);
     const closeIdx = text.indexOf('</div>');
