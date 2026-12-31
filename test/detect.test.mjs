@@ -74,6 +74,23 @@ test("detect: opencode PATH 里没有时回落到常见安装落点", (t) => {
 	assert.equal(detect().opencode.bin, bin);
 });
 
+test("detect: pnpm 全局装（%LOCALAPPDATA%/pnpm）的 dsh / codex 不靠 PATH 也能认出来", (t) => {
+	const home = sandbox(t);
+	const pnpmDir = join(home, "AppData", "Local", "pnpm");
+	mkdirSync(pnpmDir, { recursive: true });
+	const codexBin = join(pnpmDir, process.platform === "win32" ? "codex.cmd" : "codex");
+	const dshBin = join(pnpmDir, process.platform === "win32" ? "dsh.cmd" : "dsh");
+	writeFileSync(codexBin, "", "utf8");
+	writeFileSync(dshBin, "", "utf8");
+	mkdirSync(join(home, ".codex"), { recursive: true });
+	writeFileSync(join(home, ".codex", "config.toml"), "", "utf8");
+
+	assert.equal(detect().codex.bin, codexBin);
+	assert.equal(detect().codex.found, true);
+	assert.equal(detect().dsh.bin, dshBin);
+	assert.equal(detect().dsh.found, true);
+});
+
 test("detect: 什么都没装时 opencode 仍是未安装", (t) => {
 	sandbox(t);
 	assert.equal(detect().opencode.found, false);
