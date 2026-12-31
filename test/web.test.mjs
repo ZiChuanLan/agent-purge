@@ -49,6 +49,7 @@ test('fresh install: static assets, CSP, no path traversal, power-off without de
   // HTML pattern uses Unicode sets (/v); an unescaped hyphen disables browser validation.
   const idRegex = new RegExp(`^(?:${idPattern})$`, 'v');
   assert.equal(idRegex.test('persona-a_2'), true);
+  assert.equal(idRegex.test('eni-glm-5.3-flash'), true, 'issue #43: 允许带点号的人设标识');
   for (const invalid of ['../a', 'a b', '-a', 'a'.repeat(65)]) assert.equal(idRegex.test(invalid), false);
   for (const name of ['app.js','model.mjs','evidence.mjs','styles.css']) assert.equal((await fetch(`${url}/${name}`)).status, 200);
   assert.equal((await fetch(`${url}/package.json`)).status, 404);
