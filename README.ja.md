@@ -8,24 +8,31 @@
 
 **1つのペルソナで、複数のコーディングエージェントを一元管理。**
 
-[English](README.en.md) | 日本語 | [简体中文](README.md)
+**agent-purge** は、Codex、Claude Code、OpenCode、pi、DeepSeek Harness、WorkBuddy、Kilo Code などのコーディングエージェントに統一されたペルソナ管理インターフェースを提供するローカルプロンプト構成ツールです。Web ダッシュボードから設定することも、CLI から直接起動することも可能で、各エージェント固有のツール、モデル、ワークフローはそのまま保持されます。複数の coding agent の既定ペルソナをまとめて差し替える「ペルソナ破甲」ツールとしても使われています。
 
-[![npm](https://img.shields.io/npm/v/agent-purge)](https://www.npmjs.com/package/agent-purge)
-[![stars](https://img.shields.io/github/stars/ZiChuanLan/agent-purge)](https://github.com/ZiChuanLan/agent-purge/stargazers)
-[![license](https://img.shields.io/npm/l/agent-purge)](LICENSE)
+[ドキュメント](https://zichuanlan.github.io/agent-purge/ja/) · [クイックスタート](#クイックスタート) · [ペルソナとモード](#ペルソナとモード) · [対応エージェント](#対応エージェント) · [English](README.en.md) · 日本語 · [简体中文](README.md)
+
+[![npm](https://img.shields.io/npm/v/agent-purge)](https://www.npmjs.com/package/agent-purge) [![stars](https://img.shields.io/github/stars/ZiChuanLan/agent-purge)](https://github.com/ZiChuanLan/agent-purge/stargazers) [![license](https://img.shields.io/npm/l/agent-purge)](LICENSE)
 
 <p>
   <a href="https://trendshift.io/repositories/321425?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-321425" target="_blank" rel="noopener noreferrer">
     <img src="https://trendshift.io/api/badge/trendshift/repositories/321425/daily?language=JavaScript" alt="ZiChuanLan/agent-purge | Trendshift" width="250" height="55"/>
   </a>
 </p>
+<hr>
 
-[ドキュメント](https://zichuanlan.github.io/agent-purge/ja/) · [クイックスタート](#クイックスタート) · [ペルソナとモード](#ペルソナとモード) · [適用スコープ](#適用スコープ) · [対応エージェント](#対応エージェント) · [一時停止とアンインストール](#一時停止とアンインストール) · [免責事項とコンプライアンス](#免責事項とコンプライアンス)
+スポンサー · [パートナーになる](mailto:zichuanshanfeng@gmail.com?subject=agent-purge%20Sponsorship)
 
+
+<p align="center">
+  <a href="https://api.wnapi.com/register?aff=57TLF4VUPDPP">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/assets/readme-sponsor-wnapi-ja-dark.svg" />
+      <img src="web/assets/readme-sponsor-wnapi-ja.svg" alt="WNAPI — Claude Code / Codex / Gemini CLI 直結ルート、¥2.88 体験金" width="292" />
+    </picture>
+  </a>
+</p>
 </div>
-
-**agent-purge** は、Codex、Claude Code、OpenCode、pi、DeepSeek Harness、WorkBuddy、Kilo Code などのコーディングエージェントに統一されたペルソナ管理インターフェースを提供するローカルプロンプト構成ツールです。Web ダッシュボードから設定することも、CLI から直接起動することも可能で、各エージェント固有のツール、モデル、ワークフローはそのまま保持されます。
-複数の coding agent の既定ペルソナをまとめて差し替える「ペルソナ破甲」ツールとしても使われています。
 
 ## 主な機能
 

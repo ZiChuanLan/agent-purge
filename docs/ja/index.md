@@ -34,6 +34,17 @@ features:
     details: ホストごとの浄化効果・内蔵セーフティ条項・残留は分離 HOME の実キャプチャに基づき、矛盾する数値はテストが落とします。
 ---
 
+<p align="center">
+  <a href="https://api.wnapi.com/register?aff=57TLF4VUPDPP" target="_blank" rel="noopener noreferrer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="/images/wnapi-card-dark.png" />
+      <img src="/images/wnapi-card-light.png" alt="涡牛API（WNAPI） · Claude Code / Codex / Gemini 直连专线" width="680" />
+    </picture>
+  </a>
+</p>
+<p align="center"><sub><b>涡牛API</b>｜专注 AI 编码与长任务场景，原厂直出 Claude Code / Codex / Gemini CLI，国内高速直连免代理，失败零扣费，支持企业数电专票/普票，注册即享免费体验。</sub></p>
+<p align="center"><sub>スポンサー提供の内容であり、推奨や品質保証を意味するものではありません。</sub></p>
+
 ## 何を解決するか
 
 各コーディングエージェントは独自のシステムプロンプトを持っています。製品アイデンティティ、行動規範、拒否条項、ツール説明。自分のやり方で協働するにはホストごとに別の設定を書き換える必要があり、失敗すると戻すのが大変です。

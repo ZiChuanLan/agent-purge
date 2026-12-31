@@ -385,7 +385,161 @@ const groupOrder = () => [
   ['future', pick('未来支持', 'Planned')],
   ['missing', pick('未安装', 'Not installed')],
 ];
+// sponsor-logic:start
+// 赞助位配置：增删赞助商只改 SPONSORS 一处。文本为 [中文, English] 双语对，
+// logo 填 web/assets/ 下的单层图片文件名（留空则显示名称首字母）；
+// 统一渲染成与工具卡一致的普通卡片，放在「赞助商：」分组下。设为 [] 时整块赞助区不渲染。
+const SPONSOR_CONTACT = 'mailto:zichuanshanfeng@gmail.com?subject=agent-purge%20Sponsorship';
+const SPONSORS = [
+  {
+    id: 'wnapi',
+    name: ['涡牛API', 'WNAPI'],
+    sub: ['Claude Code / Codex / Gemini CLI 直连专线', 'Claude Code / Codex / Gemini CLI direct routes'],
+    tag: ['赞助', 'Sponsored'],
+    meta: ['¥2.88 体验金 · 国内高速直连', '¥2.88 credit · Fast direct in China'],
+    cta: ['详情 →', 'Details →'],
+    url: 'https://api.wnapi.com/register?aff=57TLF4VUPDPP',
+    site: 'https://api.wnapi.com',
+    logo: 'sponsor-wnapi.png',
+    lightLogo: true,
+    about: [
+      '涡牛API（WNAPI）专注 AI 编码与长任务场景，提供原厂直出的 Claude Code、Codex、Gemini CLI 模型接入。国内高速直连专线免代理，请求失败零扣费，支持企业数电专票 / 普票，注册即享免费体验。',
+      'WNAPI is a high-stability AI API gateway built for AI coding and long-running tasks. Native Claude Code, Codex & Gemini CLI over fast direct routes in China with no proxy needed, zero charge on failed calls, business VAT invoices, and a free trial on sign-up.'
+    ],
+    perks: [
+      { title: ['模型专线', 'Model Routes'], badge: ['原厂直出', 'Native'], desc: ['Claude Code / Codex / Gemini CLI 原厂直出，国内高速直连免代理，即开即用。', 'Native Claude Code, Codex & Gemini CLI over fast direct routes in China — no proxy needed.'] },
+      { title: ['失败零扣费', 'Zero Charge on Failures'], badge: ['计费保障', 'Billing'], desc: ['请求失败不扣费，适合长时间 Agent 编码任务连续运行。', 'Failed calls are never billed, so long-running agent coding tasks can keep going.'] },
+      { title: ['企业与试用', 'Enterprise & Trial'], badge: ['可开发票', 'Invoices'], desc: ['支持企业数电专票 / 普票，新用户注册即享免费体验额度。', 'Business e-invoices (special & general VAT) supported, with free trial credit on sign-up.'] }
+    ],
+    models: ['Claude Code', 'Codex', 'Gemini CLI']
+  }
+];
+const sponsorTr = value => (Array.isArray(value) ? pick(value[0], value[1]) : value);
+// 搜索或筛选时隐藏，避免干扰结果；赞助数组为空时也不渲染任何容器。
+const sponsorVisible = (sponsors, { query = '', filter = 'all' } = {}) =>
+  Array.isArray(sponsors) && sponsors.length > 0 && !query && filter === 'all';
+// 插到 future 分组正上方；没有 future 分组时放在列表末尾。返回 -1 表示不插入。
+const sponsorInsertAt = (groupKeys, visible) => {
+  if (!visible) return -1;
+  const future = groupKeys.indexOf('future');
+  return future >= 0 ? future : groupKeys.length;
+};
+// 赞助卡在展开详情时的 expanded 键，前缀 sponsor: 避免与工具 id 冲突。
+const sponsorKey = id => `sponsor:${id}`;
+const sponsorByKey = key => SPONSORS.find(item => sponsorKey(item.id) === key);
+// sponsor-logic:end
 
+const sponsorLinkAttrs = url => {
+  const href = url || SPONSOR_CONTACT;
+  return /^https?:\/\//i.test(href) ? { href, target: '_blank', rel: 'noopener noreferrer' } : { href };
+};
+
+function sponsorLogo(item, cls = 'tool-icon tool-icon-lg sponsor-icon') {
+  return item.logo
+    ? node('img', { class: cls, src: `assets/${item.logo}?v=2`, alt: '', width: '34', height: '34' })
+    : node('div', { class: cls }, sponsorTr(item.name).slice(0, 1));
+}
+
+function sponsorSection() {
+  const label = sponsorTr(['赞助商：', 'Sponsors:']);
+  return node('section', { class: 'tool-group sponsor-group', 'data-group': 'sponsor', 'aria-label': label },
+    node('div', { class: 'tool-group-head' },
+      node('span', {}, label),
+      node('span', { class: 'tool-group-count' }, String(SPONSORS.length))
+    ),
+    node('div', { class: 'tool-grid-cards' }, SPONSORS.map((item, index) => {
+      const key = sponsorKey(item.id);
+      return node('article', {
+        class: `tool-card target-row sponsor-card${key === expanded ? ' is-active' : ''}`,
+        'data-id': key, 'data-expand': key, role: 'button', tabindex: '0',
+        'aria-label': pick(`查看 ${sponsorTr(item.name)} 赞助商介绍`, `View ${sponsorTr(item.name)} sponsor details`)
+      },
+        node('div', { class: 'tool-card-top' },
+          node('div', { class: 'tool-card-id' },
+            sponsorLogo(item, item.lightLogo ? 'tool-icon tool-icon-lg sponsor-icon' : 'tool-icon tool-icon-lg'),
+            node('div', { class: 'tool-card-titles' },
+              node('strong', {}, sponsorTr(item.name)),
+              node('small', {}, sponsorTr(item.sub))
+            )
+          ),
+          item.tag ? chip(sponsorTr(item.tag)) : null
+        ),
+        node('div', { class: 'tool-card-foot' },
+          node('div', { class: 'tool-card-meta' },
+            node('span', { class: 'tool-card-index', 'aria-hidden': 'true' }, String(index + 1).padStart(2, '0')),
+            node('span', {}, sponsorTr(item.meta))
+          ),
+          node('button', { type: 'button', class: 'tool-card-more', 'data-expand': key }, sponsorTr(item.cta))
+        )
+      );
+    }))
+  );
+}
+
+// 复用右侧原生详情抽屉结构（drawer-eyebrow / detail-head / drawer-section / channel-item / panel-foot），
+// 卡片本身只展开面板不跳转，外部跳转统一收在面板内的按钮里。
+function sponsorPanel(sp) {
+  const closeIcon = node('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    node('path', { d: 'M18 6 6 18M6 6l12 12' })
+  );
+  return node('div', { class: 'tool-panel sponsor-panel', id: `panel-${sp.id}` },
+    node('div', { class: 'drawer-eyebrow' },
+      node('div', { class: 'drawer-eyebrow-left' },
+        node('span', { class: 'drawer-code' }, `SPONSOR // ${sp.id === 'wnapi' ? '01' : sp.id}`),
+        chip(sponsorTr(sp.tag))
+      ),
+      node('button', { type: 'button', id: 'close-drawer', class: 'icon-btn', 'aria-label': pick('关闭详情', 'Close details'), title: pick('关闭详情 (Esc)', 'Close details (Esc)') }, closeIcon)
+    ),
+    node('div', { class: 'detail-head' },
+      node('div', { class: 'detail-id' },
+        sponsorLogo(sp),
+        node('div', {},
+          node('h2', {}, sponsorTr(sp.name),
+            node('span', { class: 'tool-flag' }, 'Sponsor')
+          ),
+          node('p', {}, sponsorTr(['Claude Code / Codex / Gemini CLI 国内高速直连专线，支持免费体验', 'Claude Code / Codex / Gemini CLI direct routes in China, free trial available']))
+        )
+      ),
+      node('div', { class: 'detail-actions' },
+        node('a', { class: 'btn btn-primary', ...sponsorLinkAttrs(sp.url) }, pick('免费体验', 'Free Trial'))
+      )
+    ),
+    node('section', { class: 'drawer-section' },
+      node('h3', {}, pick('01 // 赞助商简介', '01 // About Sponsor')),
+      node('p', { class: 'sponsor-about' }, sponsorTr(sp.about)),
+      node('div', { class: 'sponsor-tags' }, sp.models.map(m => chip(m, 'is-on')))
+    ),
+    node('section', { class: 'drawer-section' },
+      node('h3', {}, pick('02 // 服务与保障', '02 // Benefits')),
+      node('div', { class: `channel-list channel-count-${sp.perks.length}` }, sp.perks.map(p =>
+        node('div', { class: 'channel-item' },
+          node('div', { class: 'channel-head' },
+            node('div', { class: 'channel-name' }, sponsorTr(p.title), chip(sponsorTr(p.badge)))
+          ),
+          node('div', { class: 'channel-why' }, sponsorTr(p.desc))
+        )
+      ))
+    ),
+    node('div', { class: 'panel-foot' },
+      node('div', { class: 'panel-foot-head' },
+        node('h3', { class: 'panel-foot-title' }, pick('03 // 专属通道', '03 // Partner Link'))
+      ),
+      node('div', { class: 'verify-bar' },
+        node('a', { class: 'btn btn-primary', ...sponsorLinkAttrs(sp.url) }, pick('免费体验 →', 'Start Free Trial →')),
+        node('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-copy-sponsor': sp.id }, pick('复制链接', 'Copy Link'))
+      ),
+      node('p', { class: 'panel-sub' }, pick('点击按钮在新标签页打开专属注册链接；通过该链接注册也是对 agent-purge 持续开发的支持。', 'Opens the partner sign-up link in a new tab — signing up through it also supports agent-purge development.')),
+      node('p', { class: 'panel-sub sponsor-disclaimer' }, pick('赞助内容由赞助商提供，不代表项目推荐或质量保证。', 'Sponsor content is provided by the sponsor and is not an endorsement or quality guarantee.')),
+      node('details', { class: 'fine' },
+        node('summary', {}, pick('技术细节', 'Technical details')),
+        node('div', { class: 'fine-body' },
+          node('p', {}, node('strong', {}, pick('官网地址', 'Website')), node('code', { class: 'path' }, sp.site || sp.url)),
+          node('p', {}, node('strong', {}, pick('专属链接', 'Partner link')), node('code', { class: 'path' }, sp.url))
+        )
+      )
+    )
+  );
+}
 function matchesTarget(h) {
   if (!$('show-all').checked && !isReadyTarget(h)) return false;
   if (targetFilter !== 'all' && targetGroup(h) !== targetFilter) return false;
@@ -490,6 +644,9 @@ function renderTargetList(rows, animate = false) {
       node('div', { class: 'tool-grid-cards' }, items.map(({ h, idx }) => targetRow(h, idx, animate)))
     ));
   }
+  const presentKeys = groupOrder().filter(([key]) => groups.get(key)?.length).map(([key]) => key);
+  const insertAt = sponsorInsertAt(presentKeys, sponsorVisible(SPONSORS, { query: targetQuery, filter: targetFilter }));
+  if (insertAt >= 0) sections.splice(insertAt, 0, sponsorSection());
   list.replaceChildren(...sections);
 }
 
@@ -521,7 +678,7 @@ function renderHarnesses() {
     lockControls();
     return;
   }
-  if (expanded && !visibleTargets.some(h => h.id === expanded)) {
+  if (expanded && (sponsorByKey(expanded) ? !sponsorVisible(SPONSORS, { query: targetQuery, filter: targetFilter }) : !visibleTargets.some(h => h.id === expanded))) {
     expanded = null;
   }
   const gridKey = visibleTargets.map(h => h.id).join(',');
@@ -534,8 +691,9 @@ function renderHarnesses() {
 
 function selectTarget(id, { focusClose = false } = {}) {
   if (!id) return;
-  const h = state?.harnesses?.find(item => item.id === id);
-  if (!h) return;
+  const sp = sponsorByKey(id);
+  const h = sp ? null : state?.harnesses?.find(item => item.id === id);
+  if (!h && !sp) return;
   if (detailTimer) { clearTimeout(detailTimer); detailTimer = null; }
   const prev = expanded;
   expanded = id;
@@ -552,9 +710,10 @@ function renderDetail(id) {
   const drawer = $('tool-drawer');
   const backdrop = $('drawer-backdrop');
   const host = $('tool-detail');
-  const h = id ? state?.harnesses?.find(item => item.id === id) : null;
+  const sp = id ? sponsorByKey(id) : null;
+  const h = id && !sp ? state?.harnesses?.find(item => item.id === id) : null;
   const shell = document.querySelector('.target-console');
-  if (!h) {
+  if (!h && !sp) {
     shell?.classList.remove('has-detail');
     drawer.hidden = true;
     backdrop.hidden = true;
@@ -564,7 +723,7 @@ function renderDetail(id) {
   shell?.classList.add('has-detail');
   drawer.hidden = false;
   backdrop.hidden = false;
-  host.replaceChildren(toolPanel(h));
+  host.replaceChildren(sp ? sponsorPanel(sp) : toolPanel(h));
 }
 function channelRow(h, c) {
   const isOn = channelOn(h, c);
@@ -1471,6 +1630,15 @@ const setHarnessArmed = async (id, on, resetCheckbox = null) => {
 const onToolsClick = async e => {
   if (e.target.closest('#close-drawer')) { closeDrawer(); return; }
   if (e.target.closest('.switch')) return;
+  const copySponsor = e.target.closest('[data-copy-sponsor]');
+  if (copySponsor) {
+    const sp = SPONSORS.find(item => item.id === copySponsor.dataset.copySponsor);
+    if (!sp) return;
+    navigator.clipboard?.writeText(sp.url)
+      .then(() => notify(pick('已复制专属链接', 'Partner link copied'), 'good'))
+      .catch(() => notify(pick(`复制失败，手动复制：${sp.url}`, `Copy failed, copy manually: ${sp.url}`), 'warn'));
+    return;
+  }
   const drawerToggle = e.target.closest('[data-drawer-toggle]');
   if (drawerToggle) {
     const id = drawerToggle.dataset.drawerToggle;
@@ -1526,6 +1694,13 @@ const onToolsClick = async e => {
   if (expand) { selectTarget(expand.dataset.expand, { focusClose: e.detail === 0 }); return; }
 };
 document.querySelector('.target-console').addEventListener('click', onToolsClick);
+document.querySelector('.target-console').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const card = e.target.closest('.sponsor-card[data-expand]');
+  if (!card || e.target !== card) return;
+  e.preventDefault();
+  selectTarget(card.dataset.expand);
+});
 $('drawer-backdrop').addEventListener('click', () => closeDrawer());
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && expanded) {

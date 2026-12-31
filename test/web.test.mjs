@@ -34,7 +34,13 @@ test.after(async () => {
 });
 test('fresh install: static assets, CSP, no path traversal, power-off without default', async () => {
   await ready;
-  const html = await fetch(url); assert.match(html.headers.get('content-security-policy'), /script-src 'self'/);
+  const html = await fetch(url);
+  const csp = html.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /img-src 'self' data:/);
+  const asset = await fetch(`${url}/assets/sponsor-wnapi.png`);
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers.get('content-type'), /^image\/png/);
   const initial = await api('state');
   assert.equal(initial.defaultsSet, false);
   const initialConfig = configurationOf(initial);

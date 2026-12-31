@@ -8,24 +8,31 @@
 
 **One persona to govern multiple coding agents.**
 
-English | [日本語](README.ja.md) | [简体中文](README.md)
+**agent-purge** is a local prompt configuration and persona orchestration tool that provides a unified persona gateway for coding agents such as Codex, Claude Code, OpenCode, pi, DeepSeek Harness, WorkBuddy, and Kilo Code. You can configure everything through a modern Web dashboard or launch agents directly via CLI; each harness retains its native tools, models, and workflows. Many also use it as a multi-agent persona purge tool: clean or replace each coding agent's default identity and system prompt from one place.
 
-[![npm](https://img.shields.io/npm/v/agent-purge)](https://www.npmjs.com/package/agent-purge)
-[![stars](https://img.shields.io/github/stars/ZiChuanLan/agent-purge)](https://github.com/ZiChuanLan/agent-purge/stargazers)
-[![license](https://img.shields.io/npm/l/agent-purge)](LICENSE)
+[Docs](https://zichuanlan.github.io/agent-purge/en/) · [Quick Start](#quick-start) · [Personas & Modes](#personas-and-modes) · [Supported Harnesses](#supported-harnesses) · English · [日本語](README.ja.md) · [简体中文](README.md)
+
+[![npm](https://img.shields.io/npm/v/agent-purge)](https://www.npmjs.com/package/agent-purge) [![stars](https://img.shields.io/github/stars/ZiChuanLan/agent-purge)](https://github.com/ZiChuanLan/agent-purge/stargazers) [![license](https://img.shields.io/npm/l/agent-purge)](LICENSE)
 
 <p>
   <a href="https://trendshift.io/repositories/321425?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-321425" target="_blank" rel="noopener noreferrer">
     <img src="https://trendshift.io/api/badge/trendshift/repositories/321425/daily?language=JavaScript" alt="ZiChuanLan/agent-purge | Trendshift" width="250" height="55"/>
   </a>
 </p>
+<hr>
 
-[Docs](https://zichuanlan.github.io/agent-purge/en/) · [Quick Start](#quick-start) · [Personas & Modes](#personas-and-modes) · [Application Scopes](#application-scopes) · [Supported Harnesses](#supported-harnesses) · [Pause & Uninstall](#pause-and-uninstall) · [Legal & Disclaimer](#legal-and-disclaimer)
+Sponsored by · [Become a partner](mailto:zichuanshanfeng@gmail.com?subject=agent-purge%20Sponsorship)
 
+
+<p align="center">
+  <a href="https://api.wnapi.com/register?aff=57TLF4VUPDPP">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/assets/readme-sponsor-wnapi-en-dark.svg" />
+      <img src="web/assets/readme-sponsor-wnapi-en.svg" alt="WNAPI — Claude Code / Codex / Gemini CLI direct routes, ¥2.88 credit" width="292" />
+    </picture>
+  </a>
+</p>
 </div>
-
-**agent-purge** is a local prompt configuration and persona orchestration tool that provides a unified persona gateway for coding agents such as Codex, Claude Code, OpenCode, pi, DeepSeek Harness, WorkBuddy, and Kilo Code. You can configure everything through a modern Web dashboard or launch agents directly via CLI; each harness retains its native tools, models, and workflows.
-Many also use it as a multi-agent persona purge tool: clean or replace each coding agent's default identity and system prompt from one place.
 
 ## Key Capabilities
 

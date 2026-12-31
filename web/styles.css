@@ -846,6 +846,14 @@ main {
 }
 .tool-card:hover .tool-card-more { transform: translateX(2px); }
 
+/* ---------- Sponsor Slot ---------- */
+/* 复用 .tool-group / .tool-grid-cards / .tool-card 原样式，点击卡片展开右侧原生详情抽屉 */
+.sponsor-about { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--ink-2); }
+.sponsor-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.drawer a.btn { text-decoration: none; }
+/* 涡牛API 官方图标为深色公牛，白底圆角块保证深浅主题对比度（与官方横幅一致） */
+.tool-icon.sponsor-icon { padding: 0; background: #fff; }
+
 .target-empty {
   padding: 40px 24px; text-align: center;
   background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg);
@@ -1295,6 +1303,7 @@ main {
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
   .tool-grid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sponsor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .target-console.has-detail { grid-template-columns: 300px minmax(0, 1fr); }
   .target-console.has-detail .tool-grid-cards { grid-template-columns: 1fr; }
   .panel-fields-grid { grid-template-columns: 1fr; }
@@ -1345,6 +1354,10 @@ main {
   .command-status { width: 100%; justify-content: space-between; }
   .scope-meter { align-items: flex-start; }
   .tool-grid-cards, .target-console.has-detail .tool-grid-cards { grid-template-columns: 1fr; }
+  .sponsor-grid { grid-template-columns: 1fr; }
+  .sponsor-banner { flex-wrap: wrap; gap: 10px; padding: 13px 14px; }
+  .sponsor-banner-body { flex: 1 1 180px; }
+  .sponsor-banner-cta { width: 100%; text-align: center; }
   .target-search { width: 100%; }
   .field-grid { grid-template-columns: 1fr; }
   .project-scope-bar { grid-template-columns: 1fr; }

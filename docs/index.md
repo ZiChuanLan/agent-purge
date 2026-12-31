@@ -34,6 +34,17 @@ features:
     details: 每个宿主的净化效果、内置安全条款、残留说明都有隔离 HOME 真实抓包佐证，测试会拦住与实测矛盾的数字。
 ---
 
+<p align="center">
+  <a href="https://api.wnapi.com/register?aff=57TLF4VUPDPP" target="_blank" rel="noopener noreferrer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="/images/wnapi-card-dark.png" />
+      <img src="/images/wnapi-card-light.png" alt="涡牛API（WNAPI） · Claude Code / Codex / Gemini 直连专线" width="680" />
+    </picture>
+  </a>
+</p>
+<p align="center"><sub><b>涡牛API</b>｜专注 AI 编码与长任务场景，原厂直出 Claude Code / Codex / Gemini CLI，国内高速直连免代理，失败零扣费，支持企业数电专票/普票，注册即享免费体验。</sub></p>
+<p align="center"><sub>赞助内容由赞助商提供，不代表项目推荐或质量保证。</sub></p>
+
 ## 它解决什么问题
 
 各家 coding agent 都自带一份系统提示词：产品身份、行为规范、拒答条款、工具说明。你想用自己的方式跟它协作，就得反复改各家互不兼容的配置——而且改坏了很难退回。

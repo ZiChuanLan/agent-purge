@@ -34,6 +34,17 @@ features:
     details: Purge effect, built-in safety clauses and residue per harness are backed by isolated-HOME captures, and tests fail when numbers contradict measurements.
 ---
 
+<p align="center">
+  <a href="https://api.wnapi.com/register?aff=57TLF4VUPDPP" target="_blank" rel="noopener noreferrer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="/images/wnapi-card-dark.png" />
+      <img src="/images/wnapi-card-light.png" alt="WNAPI · Claude Code / Codex / Gemini direct routes" width="680" />
+    </picture>
+  </a>
+</p>
+<p align="center"><sub><b>WNAPI</b> — High-stability AI API gateway for Claude Code, Codex &amp; Gemini CLI. Direct routes, zero charge on failed calls, free trial available.</sub></p>
+<p align="center"><sub>Sponsored content is provided by the sponsor and is not an endorsement or quality guarantee.</sub></p>
+
 ## The problem
 
 Every coding agent ships its own system prompt: product identity, behavioural rules, refusal clauses, tool instructions. To work your way, you rewrite a different config for each host — and a bad edit is hard to undo.

@@ -8,24 +8,31 @@
 
 **一份人设，统一接管本机多个 coding agent。**
 
-[English](README.en.md) | [日本語](README.ja.md) | 简体中文
+agent-purge 是一个本地提示词与人设编排控制台，为 Pi、Codex、Claude Code、OpenCode、Qwen Code、Kiro CLI 等执行器提供统一的人设管理入口。你可以在浏览器控制台中点击切换，也可以直接用命令行启动；每个宿主仍完整保留自己的模型、工具与工作流。它也被不少用户当作多 agent「破甲」工具来用：把各家 coding agent 的默认人设与系统提示词统一净化、替换成自己的一份，一处配置、多端生效。
 
-[![npm](https://img.shields.io/npm/v/agent-purge)](https://www.npmjs.com/package/agent-purge)
-[![stars](https://img.shields.io/github/stars/ZiChuanLan/agent-purge)](https://github.com/ZiChuanLan/agent-purge/stargazers)
-[![license](https://img.shields.io/npm/l/agent-purge)](LICENSE)
+[文档站](https://zichuanlan.github.io/agent-purge/) · [快速开始](#快速开始) · [界面一览](#界面一览) · [人设与模式](#人设与模式) · [支持情况](#支持情况) · [English](README.en.md) · [日本語](README.ja.md) · 简体中文
+
+[![npm](https://img.shields.io/npm/v/agent-purge)](https://www.npmjs.com/package/agent-purge) [![stars](https://img.shields.io/github/stars/ZiChuanLan/agent-purge)](https://github.com/ZiChuanLan/agent-purge/stargazers) [![license](https://img.shields.io/npm/l/agent-purge)](LICENSE)
 
 <p>
   <a href="https://trendshift.io/repositories/321425?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-321425" target="_blank" rel="noopener noreferrer">
     <img src="https://trendshift.io/api/badge/trendshift/repositories/321425/daily?language=JavaScript" alt="ZiChuanLan/agent-purge | Trendshift" width="250" height="55"/>
   </a>
 </p>
+<hr>
 
-[文档站](https://zichuanlan.github.io/agent-purge/) · [快速开始](#快速开始) · [界面一览](#界面一览) · [人设与模式](#人设与模式) · [应用范围](#应用范围) · [支持情况](#支持情况) · [暂停与卸载](#暂停与卸载) · [免责与合规声明](#免责与合规声明)
+赞助支持 · [成为合作伙伴](mailto:zichuanshanfeng@gmail.com?subject=agent-purge%20Sponsorship)
 
+
+<p align="center">
+  <a href="https://api.wnapi.com/register?aff=57TLF4VUPDPP">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="web/assets/readme-sponsor-wnapi-dark.svg" />
+      <img src="web/assets/readme-sponsor-wnapi.svg" alt="涡牛API — Claude Code / Codex / Gemini CLI 直连专线，¥2.88 体验金" width="292" />
+    </picture>
+  </a>
+</p>
 </div>
-
-agent-purge 是一个本地提示词与人设编排控制台，为 Pi、Codex、Claude Code、OpenCode、Qwen Code、Kiro CLI 等执行器提供统一的人设管理入口。你可以在浏览器控制台中点击切换，也可以直接用命令行启动；每个宿主仍完整保留自己的模型、工具与工作流。
-它也被不少用户当作多 agent「破甲」工具来用：把各家 coding agent 的默认人设与系统提示词统一净化、替换成自己的一份，一处配置、多端生效。
 
 ## 核心能力
 
