@@ -303,8 +303,12 @@ switch (cmd) {
 			const { spawn } = await import("node:child_process");
 			spawn(tempSetup, [], { detached: true, stdio: "ignore" }).unref();
 			process.exit(0);
+		} else if (installType === "setup" && targetSetupAsset) {
+			console.log("\n检测到当前为 Windows 安装版，请下载新版安装包覆盖安装：");
+			console.log(`  · 自动下载并启动安装向导：\n     agent-purge update --download`);
+			console.log(`  · 或手动下载：${targetSetupAsset.downloadUrl}`);
+			break;
 		}
-
 		console.log("\n【下载与升级方式】");
 		console.log(`  1. 访问 GitHub Release 页面直接下载：\n     ${info.htmlUrl}`);
 		if (info.assets?.length) {

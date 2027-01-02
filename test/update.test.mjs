@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { compareSemver, currentVersion, checkForUpdate, downloadFile, canReplaceSelf, replaceSelfExecutable, replaceExecutable, detectInstallType, isGitCheckout, gitCheckoutState, gitPullSelf } from '../lib/update.mjs';
+import { dirname, join } from 'node:path';
+import { compareSemver, currentVersion, checkForUpdate, downloadFile, canReplaceSelf, replaceSelfExecutable, replaceExecutable, detectInstallType, isGitCheckout, gitCheckoutState, gitPullSelf, npmUpgradeCommand, resolveUpgradeType } from '../lib/update.mjs';
 
 const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -154,6 +154,67 @@ test('detectInstallType reports git for a source checkout and never for a compil
   // 本测试就运行在源码检出里，所以必须报 git；编译态由 canReplaceSelf 分支在前面拦掉
   assert.equal(isGitCheckout(), true);
   assert.equal(detectInstallType(), canReplaceSelf() ? 'exe' : 'git');
+});
+
+test('detectInstallType separates Inno Setup installs from npm, git and compiled builds', () => {
+  const base = mkdtempSync(join(tmpdir(), 'ap-install-type-'));
+  try {
+    const setupDir = join(base, 'setup');
+    mkdirSync(setupDir);
+    writeFileSync(join(setupDir, 'unins000.exe'), '');
+    assert.equal(detectInstallType(setupDir), 'setup', 'Inno Setup 安装目录自带 unins000.exe');
+
+    const npmDir = join(base, 'npm');
+    mkdirSync(npmDir);
+    assert.equal(detectInstallType(npmDir), 'npm', '普通 npm 安装目录没有卸载器');
+
+    const gitDir = join(base, 'git');
+    mkdirSync(join(gitDir, '.git'), { recursive: true });
+    assert.equal(detectInstallType(gitDir), 'git', '.git 目录优先识别为源码检出');
+
+    const updateUrl = new URL('../lib/update.mjs', import.meta.url).href;
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      globalThis.__AGENT_PURGE_FILES = {};
+      process.execPath = 'C:\\\\Program Files\\\\agent-purge\\\\agent-purge.exe';
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const u = await import(${JSON.stringify(updateUrl)});
+      console.log(JSON.stringify({ replace: u.canReplaceSelf(), type: u.detectInstallType() }));
+    `], { encoding: 'utf8', windowsHide: true });
+    assert.equal(child.status, 0, child.stderr);
+    assert.deepEqual(JSON.parse(child.stdout.trim().split(/\r?\n/).pop()), { replace: true, type: 'exe' });
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+test('Windows npm upgrade runs node + npm-cli.js without shell or npm.cmd', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ap-npm-cli-'));
+  try {
+    const cli = join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    mkdirSync(dirname(cli), { recursive: true });
+    writeFileSync(cli, 'console.log(JSON.stringify(process.argv.slice(2)));');
+    const win = npmUpgradeCommand({ platform: 'win32', execPath: join(dir, 'node.exe'), env: {} });
+    assert.equal(win.command, join(dir, 'node.exe'));
+    assert.deepEqual(win.args, [cli, 'install', '-g', 'agent-purge@latest']);
+    assert.equal(win.shell, false);
+    assert.equal(win.args.some((a) => /npm\.cmd$/i.test(a)), false);
+
+    const run = npmUpgradeCommand({ platform: process.platform, execPath: process.execPath, env: { npm_execpath: cli } });
+    assert.equal(run.command, process.execPath);
+    assert.equal(run.shell, false);
+    const result = spawnSync(run.command, run.args, { encoding: 'utf8', windowsHide: true, shell: false });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.trim()), ['install', '-g', 'agent-purge@latest']);
+
+    assert.throws(() => npmUpgradeCommand({ platform: 'win32', execPath: join(dir, 'missing', 'node.exe'), env: {} }), /npm-cli\.js/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('setup installs keep the setup route even when the panel requests npm', () => {
+  assert.equal(resolveUpgradeType('setup', 'npm'), 'setup');
+  assert.equal(resolveUpgradeType('setup', 'git'), 'setup');
+  assert.equal(resolveUpgradeType('setup', undefined), 'setup');
+  assert.equal(resolveUpgradeType('npm', undefined), 'npm');
+  assert.equal(resolveUpgradeType('npm', 'npm'), 'npm');
+  assert.equal(resolveUpgradeType('git', undefined), 'git');
+  assert.equal(resolveUpgradeType('exe', undefined), 'exe');
 });
 test('a failed pull throws instead of reporting success with stderr as output', () => {
   const base = mkdtempSync(join(tmpdir(), 'ap-git-fail-'));

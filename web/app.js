@@ -1894,6 +1894,12 @@ function showUpdateDialog(res) {
   statusEl.hidden = true; statusEl.textContent = ''; statusEl.className = 'status-box';
   if (type === 'exe') {
     cmdBox.hidden = true; doBtn.textContent = pick('一键就地升级', 'Upgrade in Place'); doBtn.title = pick('自动下载新版 EXE 并热替换', 'Download and replace executable automatically');
+  } else if (type === 'setup') {
+    const setupAsset = res.github?.assets?.find((a) => a.name.toLowerCase().endsWith('-setup.exe'));
+    const setupName = setupAsset?.name || `agent-purge-${res.latest || ''}-setup.exe`;
+    cmdBox.hidden = true; doBtn.textContent = pick('下载并安装新版', 'Download & Install Update'); doBtn.title = pick('下载新版 -setup.exe 并启动安装向导覆盖安装', 'Download the new -setup.exe and launch the installer');
+    statusEl.hidden = false;
+    statusEl.textContent = pick(`当前为 Windows 安装版：将下载 ${setupName} 并启动安装向导，按提示覆盖安装。`, `Windows installer build: ${setupName} will be downloaded and launched; follow the wizard to update in place.`);
   } else if (type === 'git') {
     cmdBox.hidden = false; $('update-command-text').textContent = 'git pull --ff-only';
     doBtn.textContent = pick('一键 git 更新', 'Git Pull Now'); doBtn.title = pick('在安装目录执行 git pull --ff-only', 'Run git pull --ff-only in install directory');
@@ -1957,9 +1963,9 @@ $('btn-do-upgrade')?.addEventListener('click', async () => {
   const doBtn = $('btn-do-upgrade');
   const statusEl = $('update-status');
   const type = cachedUpdateInfo.installType || (cachedUpdateInfo.isExe ? 'exe' : 'npm');
-  const busyText = type === 'exe' ? pick('正在下载替换…', 'Downloading…') : type === 'git' ? pick('正在 git pull…', 'Running git pull…') : pick('正在 npm 升级…', 'Updating via npm…');
-  const waitText = type === 'exe' ? pick('正在下载新版并热替换，请稍候…', 'Downloading new version and replacing executable…') : type === 'git' ? pick('正在安装目录执行 git pull --ff-only…', 'Running git pull --ff-only in install directory…') : pick('正在调用 npm 全局更新，可能需要十几秒…', 'Running global npm update; this may take a few seconds…');
-  const retryText = type === 'exe' ? pick('重试就地升级', 'Retry Upgrade') : type === 'git' ? pick('重试 git 更新', 'Retry git pull') : pick('重试 npm 升级', 'Retry npm update');
+  const busyText = type === 'exe' ? pick('正在下载替换…', 'Downloading…') : type === 'setup' ? pick('正在下载安装包…', 'Downloading installer…') : type === 'git' ? pick('正在 git pull…', 'Running git pull…') : pick('正在 npm 升级…', 'Updating via npm…');
+  const waitText = type === 'exe' ? pick('正在下载新版并热替换，请稍候…', 'Downloading new version and replacing executable…') : type === 'setup' ? pick('正在下载新版 -setup.exe 并启动安装向导…', 'Downloading the new -setup.exe and launching the installer…') : type === 'git' ? pick('正在安装目录执行 git pull --ff-only…', 'Running git pull --ff-only in install directory…') : pick('正在调用 npm 全局更新，可能需要十几秒…', 'Running global npm update; this may take a few seconds…');
+  const retryText = type === 'exe' ? pick('重试就地升级', 'Retry Upgrade') : type === 'setup' ? pick('重试下载安装包', 'Retry installer download') : type === 'git' ? pick('重试 git 更新', 'Retry git pull') : pick('重试 npm 升级', 'Retry npm update');
   doBtn.disabled = true; doBtn.textContent = busyText;
   statusEl.hidden = false; statusEl.className = 'status-box'; statusEl.textContent = waitText;
   try {

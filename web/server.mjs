@@ -300,10 +300,10 @@ async function handle(req, res, ctx = {}) {
 	}
 	if (req.method === "POST" && p === "/api/update-upgrade") {
 		const reqPayload = await body(req);
-		const { checkForUpdate, downloadFile, replaceSelfExecutable, canReplaceSelf, detectInstallType, gitPullSelf } = await import("../lib/update.mjs");
+		const { checkForUpdate, downloadFile, replaceSelfExecutable, canReplaceSelf, detectInstallType, gitPullSelf, npmUpgradeCommand, resolveUpgradeType } = await import("../lib/update.mjs");
 		const isExe = canReplaceSelf();
 		const installType = detectInstallType();
-		const upgradeType = reqPayload?.type || installType;
+		const upgradeType = resolveUpgradeType(installType, reqPayload?.type);
 
 		// 源码检出：更新就是在这个目录里 git pull，不下载任何发布产物。
 		// --ff-only 由 gitPullSelf 保证：从面板点出来的更新不该悄悄造一个合并提交。
@@ -328,10 +328,13 @@ async function handle(req, res, ctx = {}) {
 
 		if (upgradeType === "npm") {
 			const { execFile } = await import("node:child_process");
-			const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-			const args = ["install", "-g", "agent-purge@latest"];
+			let npm;
+			try { npm = npmUpgradeCommand(); }
+			catch (error) {
+				return send(res, 500, { ok: false, type: "npm", error: `npm 执行出错：${error.message}`, output: "", command: "npm install -g agent-purge@latest" });
+			}
 			return new Promise((resolve) => {
-				execFile(npmCmd, args, { timeout: 120000, windowsHide: true }, (error, stdout, stderr) => {
+				execFile(npm.command, npm.args, { timeout: 120000, windowsHide: true, shell: false }, (error, stdout, stderr) => {
 					if (error) {
 						resolve(send(res, 500, {
 							ok: false,
